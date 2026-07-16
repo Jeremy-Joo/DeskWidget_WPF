@@ -1,0 +1,46 @@
+<Window x:Class="DeskWidget.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="DeskWidget"
+        Width="200" SizeToContent="Height"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        Topmost="True" ShowInTaskbar="False" ResizeMode="NoResize"
+        ShowActivated="False"
+        MouseLeftButtonDown="Window_MouseLeftButtonDown">
+
+    <Border CornerRadius="12" Background="#DD1E1E2E" Padding="14,10,14,12">
+        <Border.ContextMenu>
+            <ContextMenu>
+                <MenuItem Header="새로고침" Click="Refresh_Click"/>
+                <Separator/>
+                <MenuItem Header="종료" Click="Exit_Click"/>
+            </ContextMenu>
+        </Border.ContextMenu>
+
+        <StackPanel>
+            <TextBlock x:Name="TimeText" Text="--:--:--"
+                       FontSize="32" FontWeight="Bold" Foreground="White"
+                       HorizontalAlignment="Center"/>
+            <TextBlock x:Name="DateText" Text="-"
+                       FontSize="12" Foreground="#FFAAAACC"
+                       HorizontalAlignment="Center" Margin="0,0,0,8"/>
+
+            <TextBlock x:Name="WeatherText" Text="🌡 날씨 불러오는 중…"
+                       FontSize="14" Foreground="White" Margin="0,2,0,0"/>
+
+            <TextBlock x:Name="SessionLabelText" Text="현재 세션"
+                       FontSize="12" Foreground="#FFAAAACC" Margin="0,6,0,2"/>
+            <Grid x:Name="UsageBarTrack" Height="6" Margin="0,0,0,2">
+                <Border CornerRadius="3" Background="#332F2F45"/>
+                <Border x:Name="UsageBar" CornerRadius="3" Background="#FF7C9EFF"
+                        HorizontalAlignment="Left" Width="0"/>
+            </Grid>
+            <TextBlock x:Name="TokenText" Text="🔥 -"
+                       FontSize="14" Foreground="White" Margin="0,2,0,0"
+                       ToolTipService.InitialShowDelay="200"/>
+
+            <TextBlock x:Name="ResetText" Text="⏳ 리셋 -"
+                       FontSize="14" Foreground="White" Margin="0,6,0,0"/>
+        </StackPanel>
+    </Border>
+</Window>

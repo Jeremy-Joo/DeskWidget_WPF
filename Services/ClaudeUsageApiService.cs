@@ -19,7 +19,24 @@ public class ClaudeUsageApiService
 
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(10) };
 
+    private const int MaxAttempts = 3;
+
     public async Task<ClaudeUsage> GetCurrentSessionUsageAsync()
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await FetchAsync();
+            }
+            catch when (attempt < MaxAttempts)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(2));
+            }
+        }
+    }
+
+    private async Task<ClaudeUsage> FetchAsync()
     {
         var accessToken = ReadAccessToken();
 

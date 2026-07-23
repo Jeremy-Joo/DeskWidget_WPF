@@ -14,6 +14,18 @@ public partial class MainWindow : Window
     private DateTime? _resetAtLocal;   // 시계 틱에서 리셋 카운트다운 갱신용
     private bool _usageRefreshing;
 
+    // 뽀모도로
+    private const int SessionsBeforeLongBreak = 4;
+
+    private PomodoroSettings _pomodoroSettings = PomodoroSettings.Load();
+    private readonly DispatcherTimer _pomodoroTimer = new() { Interval = TimeSpan.FromSeconds(1) };
+    private PomodoroPhase _pomodoroPhase = PomodoroPhase.Work;
+    private TimeSpan _pomodoroRemaining;
+    private int _completedWorkSessions;
+    private bool _pomodoroRunning;
+
+    private enum PomodoroPhase { Work, ShortBreak, LongBreak }
+
     public MainWindow()
     {
         InitializeComponent();
@@ -34,6 +46,10 @@ public partial class MainWindow : Window
 
         _ = RefreshUsageAsync();
         _ = RefreshWeatherAsync();
+
+        _pomodoroRemaining = DurationFor(_pomodoroPhase);
+        _pomodoroTimer.Tick += (_, _) => PomodoroTick();
+        UpdatePomodoroUi();
     }
 
     private static void StartTimer(TimeSpan interval, EventHandler tick)
@@ -102,6 +118,89 @@ public partial class MainWindow : Window
         catch
         {
             WeatherText.Text = "🌡 날씨 조회 실패";
+        }
+    }
+
+    private void PomodoroTick()
+    {
+        _pomodoroRemaining -= TimeSpan.FromSeconds(1);
+        if (_pomodoroRemaining <= TimeSpan.Zero)
+            AdvancePomodoroPhase();
+        UpdatePomodoroUi();
+    }
+
+    private void AdvancePomodoroPhase()
+    {
+        System.Media.SystemSounds.Asterisk.Play();
+
+        if (_pomodoroPhase == PomodoroPhase.Work)
+        {
+            _completedWorkSessions++;
+            _pomodoroPhase = _completedWorkSessions % SessionsBeforeLongBreak == 0
+                ? PomodoroPhase.LongBreak
+                : PomodoroPhase.ShortBreak;
+        }
+        else
+        {
+            _pomodoroPhase = PomodoroPhase.Work;
+        }
+
+        _pomodoroRemaining = DurationFor(_pomodoroPhase);
+    }
+
+    private TimeSpan DurationFor(PomodoroPhase phase) => phase switch
+    {
+        PomodoroPhase.ShortBreak => TimeSpan.FromMinutes(_pomodoroSettings.ShortBreakMinutes),
+        PomodoroPhase.LongBreak => TimeSpan.FromMinutes(_pomodoroSettings.LongBreakMinutes),
+        _ => TimeSpan.FromMinutes(_pomodoroSettings.WorkMinutes),
+    };
+
+    private void UpdatePomodoroUi()
+    {
+        PomodoroTimeText.Text = $"{(int)_pomodoroRemaining.TotalMinutes:00}:{_pomodoroRemaining.Seconds:00}";
+        PomodoroStateText.Text = _pomodoroPhase switch
+        {
+            PomodoroPhase.ShortBreak => "☕ 휴식",
+            PomodoroPhase.LongBreak => "🌙 긴 휴식",
+            _ => $"🍅 집중 · 오늘 {_completedWorkSessions}회",
+        };
+        PomodoroToggleButton.Content = _pomodoroRunning ? "정지" : "시작";
+    }
+
+    private void PomodoroToggle_Click(object sender, RoutedEventArgs e)
+    {
+        if (_pomodoroRunning)
+            _pomodoroTimer.Stop();
+        else
+            _pomodoroTimer.Start();
+
+        _pomodoroRunning = !_pomodoroRunning;
+        UpdatePomodoroUi();
+    }
+
+    private void PomodoroReset_Click(object sender, RoutedEventArgs e)
+    {
+        _pomodoroTimer.Stop();
+        _pomodoroRunning = false;
+        _pomodoroPhase = PomodoroPhase.Work;
+        _completedWorkSessions = 0;
+        _pomodoroRemaining = DurationFor(PomodoroPhase.Work);
+        UpdatePomodoroUi();
+    }
+
+    private void PomodoroSettings_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new SettingsWindow(_pomodoroSettings) { Owner = this };
+        if (dialog.ShowDialog() != true) return;
+
+        _pomodoroSettings = dialog.Result;
+        _pomodoroSettings.Save();
+
+        // 진행 중이 아니면 현재 표시를 새 설정으로 바로 갱신
+        if (!_pomodoroRunning)
+        {
+            _pomodoroRemaining = DurationFor(_pomodoroPhase);
+            UpdatePomodoroUi();
         }
     }
 

@@ -1,0 +1,35 @@
+using System.Windows;
+using DeskWidget.Services;
+
+namespace DeskWidget;
+
+public partial class SettingsWindow : Window
+{
+    public PomodoroSettings Result { get; private set; }
+
+    public SettingsWindow(PomodoroSettings current)
+    {
+        InitializeComponent();
+        Result = current;
+        WorkBox.Text = current.WorkMinutes.ToString();
+        ShortBox.Text = current.ShortBreakMinutes.ToString();
+        LongBox.Text = current.LongBreakMinutes.ToString();
+    }
+
+    private void Save_Click(object sender, RoutedEventArgs e)
+    {
+        Result = new PomodoroSettings
+        {
+            WorkMinutes = Parse(WorkBox.Text, Result.WorkMinutes),
+            ShortBreakMinutes = Parse(ShortBox.Text, Result.ShortBreakMinutes),
+            LongBreakMinutes = Parse(LongBox.Text, Result.LongBreakMinutes),
+        };
+        DialogResult = true;
+    }
+
+    private void Cancel_Click(object sender, RoutedEventArgs e) => DialogResult = false;
+
+    // 1~180분 범위의 정수만 허용, 그 밖이면 기존값 유지
+    private static int Parse(string text, int fallback)
+        => int.TryParse(text, out var v) && v is >= 1 and <= 180 ? v : fallback;
+}

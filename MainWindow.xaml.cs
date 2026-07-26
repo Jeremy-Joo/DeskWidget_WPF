@@ -1,6 +1,9 @@
 using System.Globalization;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Shapes;
 using System.Windows.Threading;
 using DeskWidget.Services;
 
@@ -26,10 +29,39 @@ public partial class MainWindow : Window
 
     private enum PomodoroPhase { Work, ShortBreak, LongBreak }
 
+    private bool _showAnalogClock;
+
+    private readonly DailyNotes _notes = DailyNotes.Load();
+    private bool _notesExpanded;
+
     public MainWindow()
     {
         InitializeComponent();
+        BuildAnalogClockTicks();
+        TodoList.ItemsSource = _notes.Todos;
+        DoneList.ItemsSource = _notes.Dones;
         Loaded += MainWindow_Loaded;
+    }
+
+    private void BuildAnalogClockTicks()
+    {
+        const double center = 60, outerR = 54;
+        for (var i = 0; i < 12; i++)
+        {
+            var angle = i * 30 * Math.PI / 180;
+            var innerR = i % 3 == 0 ? 44 : 50;
+            var tick = new Line
+            {
+                X1 = center + innerR * Math.Sin(angle),
+                Y1 = center - innerR * Math.Cos(angle),
+                X2 = center + outerR * Math.Sin(angle),
+                Y2 = center - outerR * Math.Cos(angle),
+                Stroke = Brushes.White,
+                StrokeThickness = i % 3 == 0 ? 2 : 1,
+                Opacity = 0.6,
+            };
+            AnalogClockCanvas.Children.Insert(0, tick);
+        }
     }
 
     private void MainWindow_Loaded(object sender, RoutedEventArgs e)
@@ -64,6 +96,11 @@ public partial class MainWindow : Window
         var now = DateTime.Now;
         TimeText.Text = now.ToString("HH:mm:ss");
         DateText.Text = now.ToString("M월 d일 (ddd)", new CultureInfo("ko-KR"));
+
+        var minutes = now.Minute + now.Second / 60.0;
+        SecondHandRotate.Angle = now.Second * 6;
+        MinuteHandRotate.Angle = minutes * 6;
+        HourHandRotate.Angle = (now.Hour % 12 + minutes / 60.0) * 30;
 
         if (_resetAtLocal is DateTime end)
         {
@@ -202,6 +239,74 @@ public partial class MainWindow : Window
             _pomodoroRemaining = DurationFor(_pomodoroPhase);
             UpdatePomodoroUi();
         }
+    }
+
+    private void StopDragPropagation(object sender, MouseButtonEventArgs e) => e.Handled = true;
+
+    private void NotesToggle_Click(object sender, MouseButtonEventArgs e)
+    {
+        _notesExpanded = !_notesExpanded;
+        NotesPanel.Visibility = _notesExpanded ? Visibility.Visible : Visibility.Collapsed;
+        NotesToggleText.Text = _notesExpanded ? "📝 오늘 할 일 · 한 일  ▾" : "📝 오늘 할 일 · 한 일  ▸";
+        e.Handled = true;
+    }
+
+    private void TodoInput_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter) AddTodo();
+    }
+
+    private void TodoAdd_Click(object sender, RoutedEventArgs e) => AddTodo();
+
+    private void AddTodo()
+    {
+        var text = TodoInput.Text.Trim();
+        if (text.Length == 0) return;
+        _notes.Todos.Add(text);
+        _notes.Save();
+        TodoInput.Clear();
+    }
+
+    private void DoneInput_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter) AddDone();
+    }
+
+    private void DoneAdd_Click(object sender, RoutedEventArgs e) => AddDone();
+
+    private void AddDone()
+    {
+        var text = DoneInput.Text.Trim();
+        if (text.Length == 0) return;
+        _notes.Dones.Add(text);
+        _notes.Save();
+        DoneInput.Clear();
+    }
+
+    private void TodoDelete_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: string item })
+        {
+            _notes.Todos.Remove(item);
+            _notes.Save();
+        }
+    }
+
+    private void DoneDelete_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: string item })
+        {
+            _notes.Dones.Remove(item);
+            _notes.Save();
+        }
+    }
+
+    private void ToggleClockStyle_Click(object sender, RoutedEventArgs e)
+    {
+        _showAnalogClock = !_showAnalogClock;
+        TimeText.Visibility = _showAnalogClock ? Visibility.Collapsed : Visibility.Visible;
+        AnalogClockCanvas.Visibility = _showAnalogClock ? Visibility.Visible : Visibility.Collapsed;
+        ToggleClockMenuItem.Header = _showAnalogClock ? "디지털 시계로 전환" : "아날로그 시계로 전환";
     }
 
     private void Window_MouseLeftButtonDown(object sender, MouseButtonEventArgs e) => DragMove();

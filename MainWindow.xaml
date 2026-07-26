@@ -27,12 +27,29 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <Style x:Key="DeleteButton" TargetType="Button">
+            <Setter Property="Foreground" Value="#FFAAAACC"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Padding" Value="4,0"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
     <Border CornerRadius="12" Background="#DD1E1E2E" Padding="14,10,14,12">
         <Border.ContextMenu>
             <ContextMenu>
                 <MenuItem Header="새로고침" Click="Refresh_Click"/>
+                <MenuItem x:Name="ToggleClockMenuItem" Header="아날로그 시계로 전환" Click="ToggleClockStyle_Click"/>
                 <MenuItem Header="뽀모도로 설정…" Click="PomodoroSettings_Click"/>
                 <Separator/>
                 <MenuItem Header="종료" Click="Exit_Click"/>
@@ -40,9 +57,37 @@
         </Border.ContextMenu>
 
         <StackPanel>
-            <TextBlock x:Name="TimeText" Text="--:--:--"
-                       FontSize="32" FontWeight="Bold" Foreground="White"
-                       HorizontalAlignment="Center"/>
+            <Grid HorizontalAlignment="Center">
+                <TextBlock x:Name="TimeText" Text="--:--:--"
+                           FontSize="32" FontWeight="Bold" Foreground="White"
+                           HorizontalAlignment="Center"/>
+                <Canvas x:Name="AnalogClockCanvas" Width="120" Height="120"
+                        HorizontalAlignment="Center" Visibility="Collapsed">
+                    <Ellipse Width="120" Height="120" Stroke="White" StrokeThickness="2" Fill="#1AFFFFFF"/>
+                    <Line x:Name="HourHand" X1="60" Y1="60" X2="60" Y2="32"
+                          Stroke="White" StrokeThickness="4"
+                          StrokeStartLineCap="Round" StrokeEndLineCap="Round">
+                        <Line.RenderTransform>
+                            <RotateTransform x:Name="HourHandRotate" CenterX="60" CenterY="60"/>
+                        </Line.RenderTransform>
+                    </Line>
+                    <Line x:Name="MinuteHand" X1="60" Y1="60" X2="60" Y2="18"
+                          Stroke="White" StrokeThickness="3"
+                          StrokeStartLineCap="Round" StrokeEndLineCap="Round">
+                        <Line.RenderTransform>
+                            <RotateTransform x:Name="MinuteHandRotate" CenterX="60" CenterY="60"/>
+                        </Line.RenderTransform>
+                    </Line>
+                    <Line x:Name="SecondHand" X1="60" Y1="60" X2="60" Y2="12"
+                          Stroke="#FF7C9EFF" StrokeThickness="1.5"
+                          StrokeStartLineCap="Round" StrokeEndLineCap="Round">
+                        <Line.RenderTransform>
+                            <RotateTransform x:Name="SecondHandRotate" CenterX="60" CenterY="60"/>
+                        </Line.RenderTransform>
+                    </Line>
+                    <Ellipse Width="6" Height="6" Canvas.Left="57" Canvas.Top="57" Fill="White"/>
+                </Canvas>
+            </Grid>
             <TextBlock x:Name="DateText" Text="-"
                        FontSize="12" Foreground="#FFAAAACC"
                        HorizontalAlignment="Center" Margin="0,0,0,8"/>
@@ -76,6 +121,70 @@
                         Style="{StaticResource PomoButton}" Click="PomodoroToggle_Click"/>
                 <Button Content="리셋"
                         Style="{StaticResource PomoButton}" Click="PomodoroReset_Click"/>
+            </StackPanel>
+
+            <Border Height="1" Background="#332F2F45" Margin="0,10,0,8"/>
+            <TextBlock x:Name="NotesToggleText" Text="📝 오늘 할 일 · 한 일  ▸"
+                       FontSize="12" Foreground="#FFAAAACC" Cursor="Hand"
+                       HorizontalAlignment="Center"
+                       MouseLeftButtonDown="NotesToggle_Click"/>
+
+            <StackPanel x:Name="NotesPanel" Visibility="Collapsed" Margin="0,8,0,0">
+                <TextBlock Text="할 일" FontSize="11" Foreground="#FFAAAACC" Margin="0,0,0,2"/>
+                <Grid Margin="0,0,0,4">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBox x:Name="TodoInput" Grid.Column="0" FontSize="12"
+                             KeyDown="TodoInput_KeyDown" MouseLeftButtonDown="StopDragPropagation"/>
+                    <Button Grid.Column="1" Content="추가" Margin="4,0,0,0"
+                            Style="{StaticResource PomoButton}" Click="TodoAdd_Click"/>
+                </Grid>
+                <ItemsControl x:Name="TodoList" Margin="0,0,0,8">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Grid Margin="0,1">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="{Binding}" FontSize="12" Foreground="White"
+                                           TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                <Button Grid.Column="1" Content="✕" VerticalAlignment="Center"
+                                        Style="{StaticResource DeleteButton}" Click="TodoDelete_Click"/>
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <TextBlock Text="한 일" FontSize="11" Foreground="#FFAAAACC" Margin="0,0,0,2"/>
+                <Grid Margin="0,0,0,4">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBox x:Name="DoneInput" Grid.Column="0" FontSize="12"
+                             KeyDown="DoneInput_KeyDown" MouseLeftButtonDown="StopDragPropagation"/>
+                    <Button Grid.Column="1" Content="추가" Margin="4,0,0,0"
+                            Style="{StaticResource PomoButton}" Click="DoneAdd_Click"/>
+                </Grid>
+                <ItemsControl x:Name="DoneList">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Grid Margin="0,1">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="{Binding}" FontSize="12" Foreground="White"
+                                           TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                <Button Grid.Column="1" Content="✕" VerticalAlignment="Center"
+                                        Style="{StaticResource DeleteButton}" Click="DoneDelete_Click"/>
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
             </StackPanel>
         </StackPanel>
     </Border>

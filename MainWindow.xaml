@@ -107,7 +107,19 @@
                        ToolTipService.InitialShowDelay="200"/>
 
             <TextBlock x:Name="ResetText" Text="⏳ 리셋 -"
-                       FontSize="14" Foreground="White" Margin="0,6,0,0"/>
+                       FontSize="14" Foreground="White" Margin="0,2,0,0"/>
+
+            <TextBlock x:Name="WeeklyLabelText" Text="주간 전체"
+                       FontSize="12" Foreground="#FFAAAACC" Margin="0,8,0,2"/>
+            <Grid x:Name="WeeklyBarTrack" Height="6" Margin="0,0,0,2">
+                <Border CornerRadius="3" Background="#332F2F45"/>
+                <Border x:Name="WeeklyBar" CornerRadius="3" Background="#FFB48EFF"
+                        HorizontalAlignment="Left" Width="0"/>
+            </Grid>
+            <TextBlock x:Name="WeeklyText" Text="📊 -"
+                       FontSize="14" Foreground="White" Margin="0,2,0,0"/>
+            <TextBlock x:Name="WeeklyResetText" Text="⏳ 리셋 -"
+                       FontSize="14" Foreground="White" Margin="0,2,0,0"/>
 
             <Border Height="1" Background="#332F2F45" Margin="0,10,0,8"/>
             <TextBlock x:Name="PomodoroStateText" Text="🍅 집중"

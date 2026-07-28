@@ -12,7 +12,34 @@ dotnet build DeskWidget.csproj    # net10.0-windows
 
 - `MainWindow.xaml(.cs)` — 위젯 본체 (아날로그 시계 표시 옵션, 노트 패널)
 - `SettingsWindow.xaml(.cs)` — 설정 (뽀모도로 시간 등)
-- `Services/` — 날씨·사용량 조회
+- `Services/ClaudeUsageApiService.cs` — 사용량 조회
+- `Services/UsageCache.cs` — 마지막 성공 값 저장
+- `Services/WeatherService.cs` · `DailyNotes.cs` · `PomodoroSettings.cs`
+
+## 사용량 표시
+
+Anthropic OAuth usage API(`/api/oauth/usage`)를 `~/.claude/.credentials.json`의
+액세스 토큰으로 직접 조회한다. 응답에서 쓰는 필드는 둘이다.
+
+| 필드 | 표시 |
+|---|---|
+| `five_hour.utilization` | 현재 세션 |
+| `seven_day.utilization` | 주간 전체 |
+
+`seven_day`는 계정에 따라 **null이거나 아예 없을 수 있어** 방어적으로 읽는다.
+(`seven_day_opus` 등 나머지 필드도 대부분 null이다.)
+
+## ⚠️ 조회 실패 시 동작 — 의도된 것이니 바꾸지 말 것
+
+**실패해도 화면을 건드리지 않는다.** 마지막으로 성공한 값이 그대로 남고,
+리셋 카운트다운도 계속 흐른다. "조회 실패" 같은 문구를 표시하지 않는다.
+사용자가 명시적으로 요구한 동작이다 (2026-07-29).
+
+마지막 값은 `%APPDATA%\DeskWidget\usage_cache.json`에 저장되고 앱 시작 시
+첫 조회보다 **먼저** 화면에 적용된다. 껐다 켠 직후 조회가 실패해도 빈 값이 아니라
+직전 값이 보이게 하려는 것이다.
+
+한 번도 조회에 성공한 적이 없을 때만 `-`로 비워 둔다.
 
 ## 주의
 

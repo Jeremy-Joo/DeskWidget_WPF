@@ -5,7 +5,15 @@ using System.Text.Json;
 
 namespace DeskWidget.Services;
 
-public record ClaudeUsage(double PercentUsed, DateTime ResetsAtUtc);
+/// <param name="PercentUsed">5시간 세션 사용률</param>
+/// <param name="ResetsAtUtc">5시간 세션 재설정 시각</param>
+/// <param name="WeeklyPercentUsed">주간 전체 사용률. 계정에 따라 API가 null을 주므로 nullable.</param>
+/// <param name="WeeklyResetsAtUtc">주간 재설정 시각</param>
+public record ClaudeUsage(
+    double PercentUsed,
+    DateTime ResetsAtUtc,
+    double? WeeklyPercentUsed = null,
+    DateTime? WeeklyResetsAtUtc = null);
 
 /// <summary>
 /// Claude 계정의 5시간 세션 사용량을 Anthropic OAuth usage API에서 직접 조회한다.
@@ -53,7 +61,19 @@ public class ClaudeUsageApiService
         var percent = fiveHour.GetProperty("utilization").GetDouble();
         var resetsAt = DateTimeOffset.Parse(fiveHour.GetProperty("resets_at").GetString()!).UtcDateTime;
 
-        return new ClaudeUsage(percent, resetsAt);
+        // seven_day = 주간 전체 사용량. 응답에 아예 없거나 null인 계정이 있어 방어적으로 읽는다.
+        double? weeklyPercent = null;
+        DateTime? weeklyResetsAt = null;
+        if (doc.RootElement.TryGetProperty("seven_day", out var sevenDay)
+            && sevenDay.ValueKind == JsonValueKind.Object)
+        {
+            if (sevenDay.TryGetProperty("utilization", out var u) && u.ValueKind == JsonValueKind.Number)
+                weeklyPercent = u.GetDouble();
+            if (sevenDay.TryGetProperty("resets_at", out var r) && r.ValueKind == JsonValueKind.String)
+                weeklyResetsAt = DateTimeOffset.Parse(r.GetString()!).UtcDateTime;
+        }
+
+        return new ClaudeUsage(percent, resetsAt, weeklyPercent, weeklyResetsAt);
     }
 
     private static string ReadAccessToken()

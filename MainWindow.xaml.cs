@@ -14,8 +14,12 @@ public partial class MainWindow : Window
     private readonly ClaudeUsageApiService _usageApiService = new();
     private readonly WeatherService _weatherService = new();
 
-    private DateTime? _resetAtLocal;   // 시계 틱에서 리셋 카운트다운 갱신용
+    private DateTime? _resetAtLocal;         // 시계 틱에서 리셋 카운트다운 갱신용
+    private DateTime? _weeklyResetAtLocal;
     private bool _usageRefreshing;
+
+    // 조회 실패 시 마지막으로 성공한 값을 그대로 계속 보여준다.
+    private ClaudeUsage? _lastUsage;
 
     // 뽀모도로
     private const int SessionsBeforeLongBreak = 4;
@@ -76,6 +80,14 @@ public partial class MainWindow : Window
         StartTimer(TimeSpan.FromMinutes(1), async (_, _) => await RefreshUsageAsync());
         StartTimer(TimeSpan.FromMinutes(30), async (_, _) => await RefreshWeatherAsync());
 
+        // 첫 조회 전에 지난 실행에서 저장해 둔 값을 먼저 띄운다.
+        // 앱을 켜자마자 조회가 실패해도 빈 값이 아니라 직전 값이 보이게 하려는 것.
+        if (UsageCache.Load() is UsageCache cached)
+        {
+            _lastUsage = cached.ToUsage();
+            ApplyUsage(_lastUsage);
+        }
+
         _ = RefreshUsageAsync();
         _ = RefreshWeatherAsync();
 
@@ -103,12 +115,19 @@ public partial class MainWindow : Window
         HourHandRotate.Angle = (now.Hour % 12 + minutes / 60.0) * 30;
 
         if (_resetAtLocal is DateTime end)
-        {
-            var remain = end - now;
-            ResetText.Text = remain > TimeSpan.Zero
-                ? $"⏳ {(int)remain.TotalHours}시간 {remain.Minutes}분 후 재설정"
-                : "⏳ 재설정 대기 중";
-        }
+            ResetText.Text = "⏳ " + FormatRemaining(end - now);
+
+        if (_weeklyResetAtLocal is DateTime weeklyEnd)
+            WeeklyResetText.Text = "⏳ " + FormatRemaining(weeklyEnd - now);
+    }
+
+    // 주간 창은 남은 시간이 하루를 넘으므로 "일"까지 다룬다.
+    private static string FormatRemaining(TimeSpan remain)
+    {
+        if (remain <= TimeSpan.Zero) return "재설정 대기 중";
+        if (remain.TotalDays >= 1) return $"{(int)remain.TotalDays}일 {remain.Hours}시간 후 재설정";
+        if (remain.TotalHours >= 1) return $"{(int)remain.TotalHours}시간 {remain.Minutes}분 후 재설정";
+        return $"{remain.Minutes}분 후 재설정";
     }
 
     private async Task RefreshUsageAsync()
@@ -119,17 +138,27 @@ public partial class MainWindow : Window
         {
             var usage = await _usageApiService.GetCurrentSessionUsageAsync();
 
-            SetUsageBar(usage.PercentUsed);
-            TokenText.Text = $"🔥 {usage.PercentUsed:0.#}% 사용됨";
-            _resetAtLocal = usage.ResetsAtUtc.ToLocalTime();
-            UpdateClock();
+            _lastUsage = usage;
+            UsageCache.Save(usage);
+
+            ApplyUsage(usage);
         }
         catch
         {
-            SetUsageBar(null);
-            TokenText.Text = "🔥 사용량 조회 실패";
-            _resetAtLocal = null;
-            ResetText.Text = "⏳ -";
+            // 조회에 실패하면 표시를 건드리지 않는다.
+            // 마지막으로 성공한 값이 그대로 남아 있고, 리셋 카운트다운도 계속 흐른다.
+            // 한 번도 성공한 적이 없을 때만 빈 상태를 보여준다.
+            if (_lastUsage is null)
+            {
+                SetBar(UsageBarTrack, UsageBar, null);
+                SetBar(WeeklyBarTrack, WeeklyBar, null);
+                TokenText.Text = "🔥 -";
+                WeeklyText.Text = "📊 -";
+                _resetAtLocal = null;
+                _weeklyResetAtLocal = null;
+                ResetText.Text = "⏳ -";
+                WeeklyResetText.Text = "⏳ -";
+            }
         }
         finally
         {
@@ -137,11 +166,27 @@ public partial class MainWindow : Window
         }
     }
 
-    private void SetUsageBar(double? percent)
+    private void ApplyUsage(ClaudeUsage usage)
     {
-        var track = UsageBarTrack.ActualWidth;
-        UsageBar.Width = percent.HasValue && track > 0
-            ? track * Math.Clamp(percent.Value, 0, 100) / 100.0
+        SetBar(UsageBarTrack, UsageBar, usage.PercentUsed);
+        TokenText.Text = $"🔥 {usage.PercentUsed:0.#}% 사용됨";
+        _resetAtLocal = usage.ResetsAtUtc.ToLocalTime();
+
+        SetBar(WeeklyBarTrack, WeeklyBar, usage.WeeklyPercentUsed);
+        WeeklyText.Text = usage.WeeklyPercentUsed is double weekly
+            ? $"📊 {weekly:0.#}% 사용됨"
+            : "📊 -";
+        _weeklyResetAtLocal = usage.WeeklyResetsAtUtc?.ToLocalTime();
+        if (_weeklyResetAtLocal is null) WeeklyResetText.Text = "⏳ -";
+
+        UpdateClock();
+    }
+
+    private static void SetBar(Grid track, Border bar, double? percent)
+    {
+        var width = track.ActualWidth;
+        bar.Width = percent.HasValue && width > 0
+            ? width * Math.Clamp(percent.Value, 0, 100) / 100.0
             : 0;
     }
 

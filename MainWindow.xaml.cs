@@ -16,6 +16,7 @@ public partial class MainWindow : Window
 
     private DateTime? _resetAtLocal;         // 시계 틱에서 리셋 카운트다운 갱신용
     private DateTime? _weeklyResetAtLocal;
+    private DateTime? _fableResetAtLocal;
     private bool _usageRefreshing;
 
     // 조회 실패 시 마지막으로 성공한 값을 그대로 계속 보여준다.
@@ -25,6 +26,7 @@ public partial class MainWindow : Window
     private const int SessionsBeforeLongBreak = 4;
 
     private PomodoroSettings _pomodoroSettings = PomodoroSettings.Load();
+    private WidgetSettings _widgetSettings = WidgetSettings.Load();
     private readonly DispatcherTimer _pomodoroTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private PomodoroPhase _pomodoroPhase = PomodoroPhase.Work;
     private TimeSpan _pomodoroRemaining;
@@ -75,6 +77,8 @@ public partial class MainWindow : Window
         Left = area.Right - ActualWidth - 8;
         Top = area.Top + 8;
 
+        ApplyDisplaySettings();
+
         UpdateClock();
         StartTimer(TimeSpan.FromSeconds(1), (_, _) => UpdateClock());
         StartTimer(TimeSpan.FromMinutes(1), async (_, _) => await RefreshUsageAsync());
@@ -119,6 +123,9 @@ public partial class MainWindow : Window
 
         if (_weeklyResetAtLocal is DateTime weeklyEnd)
             WeeklyResetText.Text = "⏳ " + FormatRemaining(weeklyEnd - now);
+
+        if (_fableResetAtLocal is DateTime fableEnd)
+            FableResetText.Text = "⏳ " + FormatRemaining(fableEnd - now);
     }
 
     // 주간 창은 남은 시간이 하루를 넘으므로 "일"까지 다룬다.
@@ -130,9 +137,10 @@ public partial class MainWindow : Window
         return $"{remain.Minutes}분 후 재설정";
     }
 
+    // 사용량 섹션이 꺼져 있으면 매분 API를 때릴 이유가 없다.
     private async Task RefreshUsageAsync()
     {
-        if (_usageRefreshing) return;
+        if (!_widgetSettings.ShowUsage || _usageRefreshing) return;
         _usageRefreshing = true;
         try
         {
@@ -152,12 +160,16 @@ public partial class MainWindow : Window
             {
                 SetBar(UsageBarTrack, UsageBar, null);
                 SetBar(WeeklyBarTrack, WeeklyBar, null);
+                SetBar(FableBarTrack, FableBar, null);
                 TokenText.Text = "🔥 -";
                 WeeklyText.Text = "📊 -";
+                FableText.Text = "✨ -";
                 _resetAtLocal = null;
                 _weeklyResetAtLocal = null;
+                _fableResetAtLocal = null;
                 ResetText.Text = "⏳ -";
                 WeeklyResetText.Text = "⏳ -";
+                FableResetText.Text = "⏳ -";
             }
         }
         finally
@@ -179,7 +191,32 @@ public partial class MainWindow : Window
         _weeklyResetAtLocal = usage.WeeklyResetsAtUtc?.ToLocalTime();
         if (_weeklyResetAtLocal is null) WeeklyResetText.Text = "⏳ -";
 
+        SetBar(FableBarTrack, FableBar, usage.FablePercentUsed);
+        FableText.Text = usage.FablePercentUsed is double fable
+            ? $"✨ {fable:0.#}% 사용됨"
+            : "✨ -";
+        _fableResetAtLocal = usage.FableResetsAtUtc?.ToLocalTime();
+        if (_fableResetAtLocal is null) FableResetText.Text = "⏳ -";
+
         UpdateClock();
+    }
+
+    private void ApplyDisplaySettings()
+    {
+        SessionUsagePanel.Visibility = _widgetSettings.ShowUsage
+            ? Visibility.Visible : Visibility.Collapsed;
+        WeeklyUsagePanel.Visibility = _widgetSettings.ShowUsage && _widgetSettings.ShowWeekly
+            ? Visibility.Visible : Visibility.Collapsed;
+        FableUsagePanel.Visibility = _widgetSettings.ShowUsage && _widgetSettings.ShowFable
+            ? Visibility.Visible : Visibility.Collapsed;
+        PomodoroPanel.Visibility = _widgetSettings.ShowPomodoro
+            ? Visibility.Visible : Visibility.Collapsed;
+
+        // 숨겨졌다 다시 보이면 레이아웃이 끝나야 바 트랙 폭이 잡히므로 한 박자 늦춰 다시 그린다.
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        {
+            if (_lastUsage is not null) ApplyUsage(_lastUsage);
+        }));
     }
 
     private static void SetBar(Grid track, Border bar, double? percent)
@@ -270,13 +307,22 @@ public partial class MainWindow : Window
         UpdatePomodoroUi();
     }
 
-    private void PomodoroSettings_Click(object sender, RoutedEventArgs e)
+    private void Settings_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new SettingsWindow(_pomodoroSettings) { Owner = this };
+        var dialog = new SettingsWindow(_pomodoroSettings, _widgetSettings) { Owner = this };
         if (dialog.ShowDialog() != true) return;
 
         _pomodoroSettings = dialog.Result;
         _pomodoroSettings.Save();
+
+        var usageWasOff = !_widgetSettings.ShowUsage;
+        _widgetSettings = dialog.WidgetResult;
+        _widgetSettings.Save();
+        ApplyDisplaySettings();
+
+        // 꺼져 있는 동안 조회를 멈췄으므로, 다시 켜지면 즉시 한 번 갱신
+        if (usageWasOff && _widgetSettings.ShowUsage)
+            _ = RefreshUsageAsync();
 
         // 진행 중이 아니면 현재 표시를 새 설정으로 바로 갱신
         if (!_pomodoroRunning)

@@ -6,21 +6,23 @@ namespace DeskWidget.Services;
 public record WeatherInfo(string City, double TemperatureC, string Emoji, string Description);
 
 /// <summary>
-/// 고정 위치(경기도 화성시 병점)의 날씨를 Open-Meteo에서 가져온다. 무료·키 불필요.
-/// IP 기반 위치 조회는 통신사 라우팅상 실제 위치와 다르게 잡히는 경우가 있어(예: 성남시로 오탐)
-/// 고정 좌표로 전환했다.
+/// IP 기반으로 실제 현재 위치를 조회해 그 지역 날씨를 Open-Meteo에서 가져온다.
+/// 위치 조회에 실패하면 마지막으로 성공한 위치(LocationCache)를 그대로 쓰고,
+/// 한 번도 성공한 적이 없을 때만 고정 좌표(경기도 화성시 병점)로 폴백한다.
 /// </summary>
 public class WeatherService
 {
-    private const double Latitude = 37.2061;
-    private const double Longitude = 127.0350;
-    private const string City = "병점";
+    private const double FallbackLatitude = 37.2061;
+    private const double FallbackLongitude = 127.0350;
+    private const string FallbackCity = "병점";
 
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(10) };
 
     public async Task<WeatherInfo> GetWeatherAsync()
     {
-        var url = $"https://api.open-meteo.com/v1/forecast?latitude={Latitude}&longitude={Longitude}" +
+        var (lat, lon, city) = await ResolveLocationAsync();
+
+        var url = $"https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}" +
                   "&current=temperature_2m,weather_code,is_day";
         using var doc = JsonDocument.Parse(await Http.GetStringAsync(url));
         var current = doc.RootElement.GetProperty("current");
@@ -30,7 +32,29 @@ public class WeatherService
         var isDay = current.GetProperty("is_day").GetInt32() == 1;
 
         var (emoji, desc) = Describe(code, isDay);
-        return new WeatherInfo(City, temp, emoji, desc);
+        return new WeatherInfo(city, temp, emoji, desc);
+    }
+
+    private static async Task<(double Lat, double Lon, string City)> ResolveLocationAsync()
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(await Http.GetStringAsync("https://ipapi.co/json/"));
+            var root = doc.RootElement;
+            var lat = root.GetProperty("latitude").GetDouble();
+            var lon = root.GetProperty("longitude").GetDouble();
+            var city = root.TryGetProperty("city", out var c) ? c.GetString() : null;
+
+            LocationCache.Save(lat, lon, city ?? FallbackCity);
+            return (lat, lon, city ?? FallbackCity);
+        }
+        catch
+        {
+            if (LocationCache.Load() is { } cached)
+                return (cached.Latitude, cached.Longitude, cached.City);
+
+            return (FallbackLatitude, FallbackLongitude, FallbackCity);
+        }
     }
 
     private static (string Emoji, string Desc) Describe(int code, bool isDay) => code switch

@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     DeskWidget를 빌드하고 Windows 시작 프로그램에 등록한다.
 

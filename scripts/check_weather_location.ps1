@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     DeskWidget 날씨 위치가 갱신되지 않는 원인을 진단한다.
 .USAGE

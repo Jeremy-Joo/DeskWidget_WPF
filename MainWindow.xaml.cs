@@ -107,6 +107,8 @@ public partial class MainWindow : Window
     private void UpdateClock()
     {
         var now = DateTime.Now;
+        RolloverNotesIfNeeded(DateOnly.FromDateTime(now));
+
         TimeText.Text = now.ToString("HH:mm:ss");
         DateText.Text = now.ToString("M월 d일 (ddd)", new CultureInfo("ko-KR"));
 
@@ -120,6 +122,19 @@ public partial class MainWindow : Window
 
         if (_weeklyResetAtLocal is DateTime weeklyEnd)
             WeeklyResetText.Text = "⏳ " + FormatRemaining(weeklyEnd - now);
+    }
+
+    // 위젯이 자정을 넘겨 계속 떠 있으면 시계(DateText)는 오늘로 넘어가지만
+    // 시작 시 한 번만 로드되는 _notes.Date는 그대로 남아 날짜가 어긋난다.
+    // 매 틱마다 날짜를 비교해 바뀌었으면 오늘 것으로 새로 시작한다.
+    private void RolloverNotesIfNeeded(DateOnly today)
+    {
+        if (_notes.Date == today) return;
+
+        _notes.Date = today;
+        _notes.Todos.Clear();
+        _notes.Dones.Clear();
+        _notes.Save();
     }
 
     // 주간 창은 남은 시간이 하루를 넘으므로 "일"까지 다룬다.

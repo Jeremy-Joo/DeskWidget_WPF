@@ -39,8 +39,11 @@ public class WeatherService
     {
         try
         {
-            using var doc = JsonDocument.Parse(await Http.GetStringAsync("https://ipapi.co/json/"));
+            using var doc = JsonDocument.Parse(await Http.GetStringAsync("https://ipwho.is/"));
             var root = doc.RootElement;
+            if (!root.TryGetProperty("success", out var success) || !success.GetBoolean())
+                throw new InvalidOperationException("ipwho.is lookup failed");
+
             var lat = root.GetProperty("latitude").GetDouble();
             var lon = root.GetProperty("longitude").GetDouble();
             var city = root.TryGetProperty("city", out var c) ? c.GetString() : null;

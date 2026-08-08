@@ -6,14 +6,17 @@ namespace DeskWidget;
 public partial class SettingsWindow : Window
 {
     public PomodoroSettings Result { get; private set; }
+    public WeatherSettings WeatherResult { get; private set; }
 
-    public SettingsWindow(PomodoroSettings current)
+    public SettingsWindow(PomodoroSettings current, WeatherSettings currentWeather)
     {
         InitializeComponent();
         Result = current;
+        WeatherResult = currentWeather;
         WorkBox.Text = current.WorkMinutes.ToString();
         ShortBox.Text = current.ShortBreakMinutes.ToString();
         LongBox.Text = current.LongBreakMinutes.ToString();
+        WeatherCityBox.Text = currentWeather.ManualCity ?? "";
     }
 
     private void Save_Click(object sender, RoutedEventArgs e)
@@ -23,6 +26,10 @@ public partial class SettingsWindow : Window
             WorkMinutes = Parse(WorkBox.Text, Result.WorkMinutes),
             ShortBreakMinutes = Parse(ShortBox.Text, Result.ShortBreakMinutes),
             LongBreakMinutes = Parse(LongBox.Text, Result.LongBreakMinutes),
+        };
+        WeatherResult = new WeatherSettings
+        {
+            ManualCity = string.IsNullOrWhiteSpace(WeatherCityBox.Text) ? null : WeatherCityBox.Text.Trim(),
         };
         DialogResult = true;
     }

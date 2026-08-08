@@ -6,9 +6,13 @@ namespace DeskWidget.Services;
 public record WeatherInfo(string City, double TemperatureC, string Emoji, string Description);
 
 /// <summary>
-/// IP 기반으로 실제 현재 위치를 조회해 그 지역 날씨를 Open-Meteo에서 가져온다.
-/// 위치 조회에 실패하면 마지막으로 성공한 위치(LocationCache)를 그대로 쓰고,
-/// 한 번도 성공한 적이 없을 때만 고정 좌표(경기도 화성시 병점)로 폴백한다.
+/// 날씨 위치를 결정해 Open-Meteo에서 날씨를 가져온다. 우선순위는:
+/// 1) WeatherSettings.ManualCity가 설정돼 있으면 그 지역명을 지오코딩한 좌표
+/// 2) IP 기반 자동 위치(ipwho.is)
+/// 3) 마지막으로 성공한 위치(LocationCache)
+/// 4) 고정 좌표(경기도 화성시 병점) — 한 번도 성공한 적이 없을 때만
+/// IP 기반 위치는 국내 통신사 라우팅상 실제 위치와 다르게 잡히는 경우가 있어(예: 안양인데
+/// 서울로 오탐) ManualCity로 오버라이드할 수 있게 했다.
 /// </summary>
 public class WeatherService
 {
@@ -37,6 +41,17 @@ public class WeatherService
 
     private static async Task<(double Lat, double Lon, string City)> ResolveLocationAsync()
     {
+        var manualCity = WeatherSettings.Load().ManualCity;
+        if (!string.IsNullOrWhiteSpace(manualCity))
+        {
+            try
+            {
+                if (await GeocodeAsync(manualCity) is { } geocoded)
+                    return geocoded;
+            }
+            catch { /* 지오코딩 실패 시 IP 기반 자동 위치로 폴백 */ }
+        }
+
         try
         {
             using var doc = JsonDocument.Parse(await Http.GetStringAsync("https://ipwho.is/"));
@@ -58,6 +73,21 @@ public class WeatherService
 
             return (FallbackLatitude, FallbackLongitude, FallbackCity);
         }
+    }
+
+    private static async Task<(double Lat, double Lon, string City)?> GeocodeAsync(string query)
+    {
+        var url = "https://geocoding-api.open-meteo.com/v1/search" +
+                  $"?name={Uri.EscapeDataString(query)}&count=1&language=ko&format=json";
+        using var doc = JsonDocument.Parse(await Http.GetStringAsync(url));
+        if (!doc.RootElement.TryGetProperty("results", out var results) || results.GetArrayLength() == 0)
+            return null;
+
+        var first = results[0];
+        var lat = first.GetProperty("latitude").GetDouble();
+        var lon = first.GetProperty("longitude").GetDouble();
+        var name = first.TryGetProperty("name", out var n) ? n.GetString() : null;
+        return (lat, lon, name ?? query);
     }
 
     private static (string Emoji, string Desc) Describe(int code, bool isDay) => code switch

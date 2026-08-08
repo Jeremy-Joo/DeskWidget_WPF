@@ -13,6 +13,7 @@ public partial class MainWindow : Window
 {
     private readonly ClaudeUsageApiService _usageApiService = new();
     private readonly WeatherService _weatherService = new();
+    private WeatherSettings _weatherSettings = WeatherSettings.Load();
 
     private DateTime? _resetAtLocal;         // 시계 틱에서 리셋 카운트다운 갱신용
     private DateTime? _weeklyResetAtLocal;
@@ -272,11 +273,15 @@ public partial class MainWindow : Window
 
     private void PomodoroSettings_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new SettingsWindow(_pomodoroSettings) { Owner = this };
+        var dialog = new SettingsWindow(_pomodoroSettings, _weatherSettings) { Owner = this };
         if (dialog.ShowDialog() != true) return;
 
         _pomodoroSettings = dialog.Result;
         _pomodoroSettings.Save();
+
+        _weatherSettings = dialog.WeatherResult;
+        _weatherSettings.Save();
+        _ = RefreshWeatherAsync();
 
         // 진행 중이 아니면 현재 표시를 새 설정으로 바로 갱신
         if (!_pomodoroRunning)

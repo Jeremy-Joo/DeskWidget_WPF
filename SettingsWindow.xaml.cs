@@ -7,16 +7,22 @@ public partial class SettingsWindow : Window
 {
     public PomodoroSettings Result { get; private set; }
     public WeatherSettings WeatherResult { get; private set; }
+    public WidgetSettings WidgetResult { get; private set; }
 
-    public SettingsWindow(PomodoroSettings current, WeatherSettings currentWeather)
+    public SettingsWindow(PomodoroSettings current, WeatherSettings currentWeather, WidgetSettings currentWidget)
     {
         InitializeComponent();
         Result = current;
         WeatherResult = currentWeather;
+        WidgetResult = currentWidget;
         WorkBox.Text = current.WorkMinutes.ToString();
         ShortBox.Text = current.ShortBreakMinutes.ToString();
         LongBox.Text = current.LongBreakMinutes.ToString();
         WeatherCityBox.Text = currentWeather.ManualCity ?? "";
+        ShowPomodoroBox.IsChecked = currentWidget.ShowPomodoro;
+        ShowTemperatureBox.IsChecked = currentWidget.ShowWeatherTemperature;
+        ShowLocationBox.IsChecked = currentWidget.ShowWeatherLocation;
+        CompactUsageBox.IsChecked = currentWidget.CompactUsage;
     }
 
     private void Save_Click(object sender, RoutedEventArgs e)
@@ -30,6 +36,13 @@ public partial class SettingsWindow : Window
         WeatherResult = new WeatherSettings
         {
             ManualCity = string.IsNullOrWhiteSpace(WeatherCityBox.Text) ? null : WeatherCityBox.Text.Trim(),
+        };
+        WidgetResult = new WidgetSettings
+        {
+            ShowPomodoro = ShowPomodoroBox.IsChecked ?? true,
+            ShowWeatherTemperature = ShowTemperatureBox.IsChecked ?? true,
+            ShowWeatherLocation = ShowLocationBox.IsChecked ?? true,
+            CompactUsage = CompactUsageBox.IsChecked ?? false,
         };
         DialogResult = true;
     }

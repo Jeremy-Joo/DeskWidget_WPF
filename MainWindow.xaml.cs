@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
@@ -14,6 +15,7 @@ public partial class MainWindow : Window
     private readonly ClaudeUsageApiService _usageApiService = new();
     private readonly WeatherService _weatherService = new();
     private WeatherSettings _weatherSettings = WeatherSettings.Load();
+    private WidgetSettings _widgetSettings = WidgetSettings.Load();
 
     private DateTime? _resetAtLocal;         // 시계 틱에서 리셋 카운트다운 갱신용
     private DateTime? _weeklyResetAtLocal;
@@ -76,6 +78,8 @@ public partial class MainWindow : Window
         Left = area.Right - ActualWidth - 8;
         Top = area.Top + 8;
 
+        ApplyWidgetSettings();
+
         UpdateClock();
         StartTimer(TimeSpan.FromSeconds(1), (_, _) => UpdateClock());
         StartTimer(TimeSpan.FromMinutes(1), async (_, _) => await RefreshUsageAsync());
@@ -118,10 +122,20 @@ public partial class MainWindow : Window
         HourHandRotate.Angle = (now.Hour % 12 + minutes / 60.0) * 30;
 
         if (_resetAtLocal is DateTime end)
-            ResetText.Text = "⏳ " + FormatRemaining(end - now);
-
-        if (_weeklyResetAtLocal is DateTime weeklyEnd)
-            WeeklyResetText.Text = "⏳ " + FormatRemaining(weeklyEnd - now);
+        {
+            var session = FormatRemaining(end - now);
+            if (_widgetSettings.CompactUsage)
+            {
+                var weeklyPart = _weeklyResetAtLocal is DateTime combinedEnd ? FormatRemaining(combinedEnd - now) : "-";
+                ResetText.Text = $"⏳ {session} / {weeklyPart}";
+            }
+            else
+            {
+                ResetText.Text = "⏳ " + session;
+                if (_weeklyResetAtLocal is DateTime weeklyEnd)
+                    WeeklyResetText.Text = "⏳ " + FormatRemaining(weeklyEnd - now);
+            }
+        }
     }
 
     // 위젯이 자정을 넘겨 계속 떠 있으면 시계(DateText)는 오늘로 넘어가지만
@@ -137,10 +151,29 @@ public partial class MainWindow : Window
         _notes.Save();
     }
 
-    // 주간 창은 남은 시간이 하루를 넘으므로 "일"까지 다룬다.
-    private static string FormatRemaining(TimeSpan remain)
+    private void ApplyWidgetSettings()
     {
-        if (remain <= TimeSpan.Zero) return "재설정 대기 중";
+        PomodoroPanel.Visibility = _widgetSettings.ShowPomodoro ? Visibility.Visible : Visibility.Collapsed;
+
+        var compact = _widgetSettings.CompactUsage ? Visibility.Collapsed : Visibility.Visible;
+        SessionLabelText.Visibility = compact;
+        WeeklyLabelText.Visibility = compact;
+        WeeklyText.Visibility = compact;
+        WeeklyResetText.Visibility = compact;
+    }
+
+    // 주간 창은 남은 시간이 하루를 넘으므로 "일"까지 다룬다.
+    private string FormatRemaining(TimeSpan remain)
+    {
+        if (remain <= TimeSpan.Zero) return _widgetSettings.CompactUsage ? "-" : "재설정 대기 중";
+
+        if (_widgetSettings.CompactUsage)
+        {
+            if (remain.TotalDays >= 1) return $"{(int)remain.TotalDays}d {remain.Hours}h";
+            if (remain.TotalHours >= 1) return $"{(int)remain.TotalHours}h {remain.Minutes}m";
+            return $"{remain.Minutes}m";
+        }
+
         if (remain.TotalDays >= 1) return $"{(int)remain.TotalDays}일 {remain.Hours}시간 후 재설정";
         if (remain.TotalHours >= 1) return $"{(int)remain.TotalHours}시간 {remain.Minutes}분 후 재설정";
         return $"{remain.Minutes}분 후 재설정";
@@ -168,11 +201,11 @@ public partial class MainWindow : Window
             {
                 SetBar(UsageBarTrack, UsageBar, null);
                 SetBar(WeeklyBarTrack, WeeklyBar, null);
-                TokenText.Text = "🔥 -";
+                TokenText.Text = _widgetSettings.CompactUsage ? "🔥 -/-" : "🔥 -";
                 WeeklyText.Text = "📊 -";
                 _resetAtLocal = null;
                 _weeklyResetAtLocal = null;
-                ResetText.Text = "⏳ -";
+                ResetText.Text = _widgetSettings.CompactUsage ? "⏳ - / -" : "⏳ -";
                 WeeklyResetText.Text = "⏳ -";
             }
         }
@@ -185,15 +218,23 @@ public partial class MainWindow : Window
     private void ApplyUsage(ClaudeUsage usage)
     {
         SetBar(UsageBarTrack, UsageBar, usage.PercentUsed);
-        TokenText.Text = $"🔥 {usage.PercentUsed:0.#}% 사용됨";
-        _resetAtLocal = usage.ResetsAtUtc.ToLocalTime();
-
         SetBar(WeeklyBarTrack, WeeklyBar, usage.WeeklyPercentUsed);
-        WeeklyText.Text = usage.WeeklyPercentUsed is double weekly
-            ? $"📊 {weekly:0.#}% 사용됨"
-            : "📊 -";
+        _resetAtLocal = usage.ResetsAtUtc.ToLocalTime();
         _weeklyResetAtLocal = usage.WeeklyResetsAtUtc?.ToLocalTime();
-        if (_weeklyResetAtLocal is null) WeeklyResetText.Text = "⏳ -";
+
+        if (_widgetSettings.CompactUsage)
+        {
+            var weeklyPercentText = usage.WeeklyPercentUsed is double weekly ? $"{weekly:0.#}%" : "-";
+            TokenText.Text = $"🔥 {usage.PercentUsed:0.#}%/{weeklyPercentText}";
+        }
+        else
+        {
+            TokenText.Text = $"🔥 {usage.PercentUsed:0.#}% 사용됨";
+            WeeklyText.Text = usage.WeeklyPercentUsed is double weekly
+                ? $"📊 {weekly:0.#}% 사용됨"
+                : "📊 -";
+            if (_weeklyResetAtLocal is null) WeeklyResetText.Text = "⏳ -";
+        }
 
         UpdateClock();
     }
@@ -211,7 +252,12 @@ public partial class MainWindow : Window
         try
         {
             var w = await _weatherService.GetWeatherAsync();
-            WeatherText.Text = $"{w.Emoji} {w.TemperatureC:0.#}°  {w.Description} · {w.City}";
+
+            var parts = new List<string> { w.Emoji };
+            if (_widgetSettings.ShowWeatherTemperature) parts.Add($"{w.TemperatureC:0.#}°");
+            parts.Add(w.Description);
+            if (_widgetSettings.ShowWeatherLocation) parts.Add($"· {w.City}");
+            WeatherText.Text = string.Join(" ", parts);
         }
         catch
         {
@@ -288,7 +334,7 @@ public partial class MainWindow : Window
 
     private void PomodoroSettings_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new SettingsWindow(_pomodoroSettings, _weatherSettings) { Owner = this };
+        var dialog = new SettingsWindow(_pomodoroSettings, _weatherSettings, _widgetSettings) { Owner = this };
         if (dialog.ShowDialog() != true) return;
 
         _pomodoroSettings = dialog.Result;
@@ -297,6 +343,11 @@ public partial class MainWindow : Window
         _weatherSettings = dialog.WeatherResult;
         _weatherSettings.Save();
         _ = RefreshWeatherAsync();
+
+        _widgetSettings = dialog.WidgetResult;
+        _widgetSettings.Save();
+        ApplyWidgetSettings();
+        if (_lastUsage is not null) ApplyUsage(_lastUsage);
 
         // 진행 중이 아니면 현재 표시를 새 설정으로 바로 갱신
         if (!_pomodoroRunning)

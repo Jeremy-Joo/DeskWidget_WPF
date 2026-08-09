@@ -50,7 +50,7 @@
             <ContextMenu>
                 <MenuItem Header="새로고침" Click="Refresh_Click"/>
                 <MenuItem x:Name="ToggleClockMenuItem" Header="아날로그 시계로 전환" Click="ToggleClockStyle_Click"/>
-                <MenuItem Header="뽀모도로 설정…" Click="PomodoroSettings_Click"/>
+                <MenuItem Header="설정…" Click="PomodoroSettings_Click"/>
                 <Separator/>
                 <MenuItem Header="종료" Click="Exit_Click"/>
             </ContextMenu>
@@ -121,18 +121,20 @@
             <TextBlock x:Name="WeeklyResetText" Text="⏳ 리셋 -"
                        FontSize="14" Foreground="White" Margin="0,2,0,0"/>
 
-            <Border Height="1" Background="#332F2F45" Margin="0,10,0,8"/>
-            <TextBlock x:Name="PomodoroStateText" Text="🍅 집중"
-                       FontSize="12" Foreground="#FFAAAACC"
-                       HorizontalAlignment="Center"/>
-            <TextBlock x:Name="PomodoroTimeText" Text="25:00"
-                       FontSize="28" FontWeight="Bold" Foreground="White"
-                       HorizontalAlignment="Center"/>
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,4,0,0">
-                <Button x:Name="PomodoroToggleButton" Content="시작"
-                        Style="{StaticResource PomoButton}" Click="PomodoroToggle_Click"/>
-                <Button Content="리셋"
-                        Style="{StaticResource PomoButton}" Click="PomodoroReset_Click"/>
+            <StackPanel x:Name="PomodoroPanel">
+                <Border Height="1" Background="#332F2F45" Margin="0,10,0,8"/>
+                <TextBlock x:Name="PomodoroStateText" Text="🍅 집중"
+                           FontSize="12" Foreground="#FFAAAACC"
+                           HorizontalAlignment="Center"/>
+                <TextBlock x:Name="PomodoroTimeText" Text="25:00"
+                           FontSize="28" FontWeight="Bold" Foreground="White"
+                           HorizontalAlignment="Center"/>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,4,0,0">
+                    <Button x:Name="PomodoroToggleButton" Content="시작"
+                            Style="{StaticResource PomoButton}" Click="PomodoroToggle_Click"/>
+                    <Button Content="리셋"
+                            Style="{StaticResource PomoButton}" Click="PomodoroReset_Click"/>
+                </StackPanel>
             </StackPanel>
 
             <Border Height="1" Background="#332F2F45" Margin="0,10,0,8"/>

@@ -3,7 +3,8 @@
     DeskWidget를 빌드하고 Windows 시작 프로그램에 등록한다.
 
 .DESCRIPTION
-    - dotnet publish로 릴리즈 빌드를 만든다 (프레임워크 종속, .NET 10 런타임 필요).
+    - dotnet publish로 self-contained 단일 실행파일을 만든다 (.NET 런타임 설치 불필요,
+      "You must install .NET Desktop Runtime" 오류를 피하려고 이렇게 배포한다).
     - 사용자의 시작 프로그램 폴더(shell:startup)에 실행파일 바로가기를 생성한다.
     - 다음 로그인부터 DeskWidget이 자동으로 뜬다.
 
@@ -17,6 +18,7 @@
 param(
     [string]$Configuration = "Release",
     [string]$OutDir = "$PSScriptRoot\..\publish",
+    [string]$RuntimeIdentifier = "win-x64",
     [switch]$LaunchNow
 )
 
@@ -28,8 +30,12 @@ if (-not (Test-Path $csproj)) {
     throw "DeskWidget.csproj를 찾을 수 없습니다. 저장소 구조를 확인하세요: $csproj"
 }
 
-Write-Host "1) 빌드 중... ($Configuration)"
-dotnet publish $csproj -c $Configuration -o $OutDir
+Write-Host "1) 빌드 중... ($Configuration, $RuntimeIdentifier, self-contained)"
+dotnet publish $csproj -c $Configuration -o $OutDir `
+    -r $RuntimeIdentifier `
+    --self-contained true `
+    -p:PublishSingleFile=true `
+    -p:IncludeNativeLibrariesForSelfExtract=true
 if ($LASTEXITCODE -ne 0) {
     throw "dotnet publish 실패 (exit code $LASTEXITCODE)"
 }

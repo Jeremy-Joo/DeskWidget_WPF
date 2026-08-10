@@ -22,6 +22,7 @@ public partial class SettingsWindow : Window
         ShowPomodoroBox.IsChecked = currentWidget.ShowPomodoro;
         ShowTemperatureBox.IsChecked = currentWidget.ShowWeatherTemperature;
         ShowLocationBox.IsChecked = currentWidget.ShowWeatherLocation;
+        ShowUsageBox.IsChecked = currentWidget.ShowUsage;
         CompactUsageBox.IsChecked = currentWidget.CompactUsage;
     }
 
@@ -42,6 +43,7 @@ public partial class SettingsWindow : Window
             ShowPomodoro = ShowPomodoroBox.IsChecked ?? true,
             ShowWeatherTemperature = ShowTemperatureBox.IsChecked ?? true,
             ShowWeatherLocation = ShowLocationBox.IsChecked ?? true,
+            ShowUsage = ShowUsageBox.IsChecked ?? true,
             CompactUsage = CompactUsageBox.IsChecked ?? false,
         };
         DialogResult = true;

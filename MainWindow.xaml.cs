@@ -154,6 +154,7 @@ public partial class MainWindow : Window
     private void ApplyWidgetSettings()
     {
         PomodoroPanel.Visibility = _widgetSettings.ShowPomodoro ? Visibility.Visible : Visibility.Collapsed;
+        UsagePanel.Visibility = _widgetSettings.ShowUsage ? Visibility.Visible : Visibility.Collapsed;
 
         var compact = _widgetSettings.CompactUsage ? Visibility.Collapsed : Visibility.Visible;
         SessionLabelText.Visibility = compact;
@@ -181,7 +182,7 @@ public partial class MainWindow : Window
 
     private async Task RefreshUsageAsync()
     {
-        if (_usageRefreshing) return;
+        if (_usageRefreshing || !_widgetSettings.ShowUsage) return;
         _usageRefreshing = true;
         try
         {

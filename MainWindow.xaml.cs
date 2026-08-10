@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
@@ -14,6 +15,15 @@ public partial class MainWindow : Window
     private readonly ClaudeUsageApiService _usageApiService = new();
     private readonly WeatherService _weatherService = new();
     private WeatherSettings _weatherSettings = WeatherSettings.Load();
+
+    private readonly NewsService _newsService = new();
+    private NewsSettings _newsSettings = NewsSettings.Load();
+    private List<NewsItem> _newsPool = new();
+    private int _newsShown = 5;
+    private bool _newsExpanded;
+    private bool _newsRefreshing;
+
+    private record NewsItemView(string Title, string Subtitle, string Link);
 
     private DateTime? _resetAtLocal;         // 시계 틱에서 리셋 카운트다운 갱신용
     private DateTime? _weeklyResetAtLocal;
@@ -80,6 +90,8 @@ public partial class MainWindow : Window
         StartTimer(TimeSpan.FromSeconds(1), (_, _) => UpdateClock());
         StartTimer(TimeSpan.FromMinutes(1), async (_, _) => await RefreshUsageAsync());
         StartTimer(TimeSpan.FromMinutes(30), async (_, _) => await RefreshWeatherAsync());
+        // 패널을 펼쳐 본 적이 있을 때만 주기적으로 새로고침한다 (접혀 있으면 API 호출 안 함).
+        StartTimer(TimeSpan.FromMinutes(30), async (_, _) => { if (_newsExpanded) await RefreshNewsAsync(); });
 
         // 첫 조회 전에 지난 실행에서 저장해 둔 값을 먼저 띄운다.
         // 앱을 켜자마자 조회가 실패해도 빈 값이 아니라 직전 값이 보이게 하려는 것.
@@ -185,12 +197,12 @@ public partial class MainWindow : Window
     private void ApplyUsage(ClaudeUsage usage)
     {
         SetBar(UsageBarTrack, UsageBar, usage.PercentUsed);
-        TokenText.Text = $"🔥 {usage.PercentUsed:0.#}% 사용됨";
+        TokenText.Text = $"🔥 {usage.PercentUsed:0.#} % 사용됨";
         _resetAtLocal = usage.ResetsAtUtc.ToLocalTime();
 
         SetBar(WeeklyBarTrack, WeeklyBar, usage.WeeklyPercentUsed);
         WeeklyText.Text = usage.WeeklyPercentUsed is double weekly
-            ? $"📊 {weekly:0.#}% 사용됨"
+            ? $"📊 {weekly:0.#} % 사용됨"
             : "📊 -";
         _weeklyResetAtLocal = usage.WeeklyResetsAtUtc?.ToLocalTime();
         if (_weeklyResetAtLocal is null) WeeklyResetText.Text = "⏳ -";
@@ -217,6 +229,95 @@ public partial class MainWindow : Window
         {
             WeatherText.Text = "🌡 날씨 조회 실패";
         }
+    }
+
+    private void NewsToggle_Click(object sender, MouseButtonEventArgs e)
+    {
+        _newsExpanded = !_newsExpanded;
+        NewsPanel.Visibility = _newsExpanded ? Visibility.Visible : Visibility.Collapsed;
+        NewsToggleText.Text = _newsExpanded ? "📰 뉴스  ▾" : "📰 뉴스  ▸";
+        e.Handled = true;
+
+        if (_newsExpanded && _newsPool.Count == 0)
+            _ = RefreshNewsAsync();
+    }
+
+    private async Task RefreshNewsAsync()
+    {
+        if (_newsRefreshing) return;
+        _newsRefreshing = true;
+        NewsStatusText.Text = "불러오는 중…";
+        try
+        {
+            _newsPool = await _newsService.GetNewsAsync(20);
+            _newsShown = Math.Min(5, _newsPool.Count);
+            RenderNewsList();
+        }
+        catch
+        {
+            // 조회 실패 시 이전 목록을 그대로 둔다. 한 번도 성공한 적이 없을 때만 실패 문구를 보여준다.
+            NewsStatusText.Text = _newsPool.Count == 0 ? "뉴스를 불러오지 못했습니다" : "";
+        }
+        finally
+        {
+            _newsRefreshing = false;
+        }
+    }
+
+    // "더보기"는 이미 받아 둔 목록 안에서 우선 더 보여주고, 바닥나면 그때 추가로 조회한다.
+    private async void NewsMore_Click(object sender, RoutedEventArgs e)
+    {
+        if (_newsShown < _newsPool.Count)
+        {
+            _newsShown = Math.Min(_newsShown + 5, _newsPool.Count);
+            RenderNewsList();
+            return;
+        }
+
+        if (_newsRefreshing) return;
+        _newsRefreshing = true;
+        try
+        {
+            _newsPool = await _newsService.GetNewsAsync(_newsPool.Count + 20);
+            _newsShown = Math.Min(_newsShown + 5, _newsPool.Count);
+            RenderNewsList();
+        }
+        catch { /* 실패 시 기존 목록 유지 */ }
+        finally { _newsRefreshing = false; }
+    }
+
+    private async void NewsRefresh_Click(object sender, RoutedEventArgs e) => await RefreshNewsAsync();
+
+    private void RenderNewsList()
+    {
+        var now = DateTimeOffset.Now;
+        NewsList.ItemsSource = _newsPool.Take(_newsShown)
+            .Select(n => new NewsItemView(n.Title, $"{n.Source} · {FormatNewsAge(n.PublishedAt, now)}", n.Link))
+            .ToList();
+
+        NewsStatusText.Text = _newsPool.Count == 0 ? "뉴스가 없습니다" : "";
+    }
+
+    private static string FormatNewsAge(DateTimeOffset? publishedAt, DateTimeOffset now)
+    {
+        if (publishedAt is not DateTimeOffset t) return "";
+        var span = now - t;
+        if (span.TotalMinutes < 1) return "방금";
+        if (span.TotalHours < 1) return $"{(int)span.TotalMinutes}분 전";
+        if (span.TotalDays < 1) return $"{(int)span.TotalHours}시간 전";
+        return $"{(int)span.TotalDays}일 전";
+    }
+
+    private void NewsItem_Click(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: NewsItemView item } || string.IsNullOrWhiteSpace(item.Link))
+            return;
+
+        try
+        {
+            Process.Start(new ProcessStartInfo(item.Link) { UseShellExecute = true });
+        }
+        catch { /* 브라우저 실행 실패는 무시 */ }
     }
 
     private void PomodoroTick()
@@ -288,7 +389,7 @@ public partial class MainWindow : Window
 
     private void PomodoroSettings_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new SettingsWindow(_pomodoroSettings, _weatherSettings) { Owner = this };
+        var dialog = new SettingsWindow(_pomodoroSettings, _weatherSettings, _newsSettings) { Owner = this };
         if (dialog.ShowDialog() != true) return;
 
         _pomodoroSettings = dialog.Result;
@@ -297,6 +398,12 @@ public partial class MainWindow : Window
         _weatherSettings = dialog.WeatherResult;
         _weatherSettings.Save();
         _ = RefreshWeatherAsync();
+
+        _newsSettings = dialog.NewsResult;
+        _newsSettings.Save();
+        // 검색어/자격 증명이 바뀌었을 수 있으니 목록을 비우고 펼쳐져 있으면 다시 조회한다.
+        _newsPool = new List<NewsItem>();
+        if (_newsExpanded) _ = RefreshNewsAsync();
 
         // 진행 중이 아니면 현재 표시를 새 설정으로 바로 갱신
         if (!_pomodoroRunning)
@@ -380,6 +487,7 @@ public partial class MainWindow : Window
     {
         await RefreshUsageAsync();
         await RefreshWeatherAsync();
+        if (_newsExpanded) await RefreshNewsAsync();
     }
 
     private void Exit_Click(object sender, RoutedEventArgs e) => Close();

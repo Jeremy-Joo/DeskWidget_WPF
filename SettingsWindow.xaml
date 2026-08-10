@@ -35,6 +35,9 @@
         <TextBlock Text="날씨 위치 (비워두면 자동)"/>
         <TextBox x:Name="WeatherCityBox"/>
 
+        <TextBlock Text="뉴스 주제 (비워두면 AI·산업용 로봇)"/>
+        <TextBox x:Name="NewsTopicBox"/>
+
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
             <Button Content="취소" Click="Cancel_Click" IsCancel="True"/>
             <Button Content="저장" Click="Save_Click" IsDefault="True"/>

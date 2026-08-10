@@ -122,6 +122,28 @@
                        FontSize="14" Foreground="White" Margin="0,2,0,0"/>
 
             <Border Height="1" Background="#332F2F45" Margin="0,10,0,8"/>
+            <TextBlock x:Name="NewsToggleText" Text="📰 AI·로봇 뉴스  ▸"
+                       FontSize="12" Foreground="#FFAAAACC" Cursor="Hand"
+                       HorizontalAlignment="Center"
+                       MouseLeftButtonDown="NewsToggle_Click"/>
+
+            <StackPanel x:Name="NewsPanel" Visibility="Collapsed" Margin="0,8,0,0">
+                <ItemsControl x:Name="NewsList">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Margin="0,0,0,8">
+                                <TextBlock Text="{Binding Title}" FontSize="12" Foreground="#FF7C9EFF"
+                                           TextWrapping="Wrap" Cursor="Hand"
+                                           Tag="{Binding Link}" MouseLeftButtonDown="NewsItem_Click"/>
+                                <TextBlock Text="{Binding Source}" FontSize="10" Foreground="#FFAAAACC"
+                                           Margin="0,1,0,0"/>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+
+            <Border Height="1" Background="#332F2F45" Margin="0,10,0,8"/>
             <TextBlock x:Name="PomodoroStateText" Text="🍅 집중"
                        FontSize="12" Foreground="#FFAAAACC"
                        HorizontalAlignment="Center"/>

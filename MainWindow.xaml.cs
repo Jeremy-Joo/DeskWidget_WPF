@@ -84,6 +84,7 @@ public partial class MainWindow : Window
         Top = area.Top + 8;
 
         ApplyWidgetSettings();
+        ApplyNewsSettings();
 
         UpdateClock();
         StartTimer(TimeSpan.FromSeconds(1), (_, _) => UpdateClock());
@@ -99,7 +100,6 @@ public partial class MainWindow : Window
             ApplyUsage(_lastUsage);
         }
 
-        UpdateNewsToggleText();
         _ = RefreshUsageAsync();
         _ = RefreshWeatherAsync();
         _ = RefreshNewsAsync();
@@ -313,8 +313,17 @@ public partial class MainWindow : Window
         }
     }
 
+    // 뉴스 주제가 비어 있으면 패널 자체를 숨기고 조회도 하지 않는다 (기본 주제로 대신 채우지 않는다).
+    private void ApplyNewsSettings()
+    {
+        NewsSection.Visibility = string.IsNullOrWhiteSpace(_newsSettings.Topic)
+            ? Visibility.Collapsed : Visibility.Visible;
+        UpdateNewsToggleText();
+    }
+
     private async Task RefreshNewsAsync()
     {
+        if (string.IsNullOrWhiteSpace(_newsSettings.Topic)) return;
         try
         {
             NewsList.ItemsSource = await _newsService.GetNewsAsync();
@@ -335,8 +344,7 @@ public partial class MainWindow : Window
 
     private void UpdateNewsToggleText()
     {
-        var topic = string.IsNullOrWhiteSpace(_newsSettings.Topic) ? "AI·로봇" : _newsSettings.Topic;
-        NewsToggleText.Text = $"📰 {topic} 뉴스  {(_newsExpanded ? "▾" : "▸")}";
+        NewsToggleText.Text = $"📰 {_newsSettings.Topic} 뉴스  {(_newsExpanded ? "▾" : "▸")}";
     }
 
     private void NewsItem_Click(object sender, MouseButtonEventArgs e)
@@ -426,7 +434,7 @@ public partial class MainWindow : Window
 
         _newsSettings = dialog.NewsResult;
         _newsSettings.Save();
-        UpdateNewsToggleText();
+        ApplyNewsSettings();
         _ = RefreshNewsAsync();
 
         var usageWasOff = !_widgetSettings.ShowUsage;

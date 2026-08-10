@@ -4,7 +4,7 @@ using System.Text.Json;
 namespace DeskWidget.Services;
 
 /// <summary>
-/// 뉴스 피드 검색 주제를 수동으로 지정하기 위한 설정. 비워두면 기본값(AI·산업용 로봇)으로 동작한다.
+/// 뉴스 피드 검색 주제를 수동으로 지정하기 위한 설정. 비워두면 뉴스 패널 자체를 표시하지 않는다.
 /// </summary>
 public class NewsSettings
 {

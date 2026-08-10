@@ -43,7 +43,7 @@
         <CheckBox x:Name="ShowTemperatureBox" Content="온도 표시"/>
         <CheckBox x:Name="ShowLocationBox" Content="지역명 표시"/>
 
-        <TextBlock Text="뉴스 주제 (비워두면 AI·산업용 로봇)"/>
+        <TextBlock Text="뉴스 주제 (비워두면 뉴스 패널 숨김)"/>
         <TextBox x:Name="NewsTopicBox"/>
 
         <CheckBox x:Name="ShowUsageBox" Content="클로드 사용량 표시" Margin="0,16,0,0"/>

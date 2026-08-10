@@ -35,6 +35,13 @@
         <TextBlock Text="날씨 위치 (비워두면 자동)"/>
         <TextBox x:Name="WeatherCityBox"/>
 
+        <TextBlock Text="뉴스 검색어 (비워두면 주요 뉴스)"/>
+        <TextBox x:Name="NewsKeywordBox"/>
+        <TextBlock Text="네이버 Client ID (선택, developers.naver.com)"/>
+        <TextBox x:Name="NaverClientIdBox"/>
+        <TextBlock Text="네이버 Client Secret (선택)"/>
+        <TextBox x:Name="NaverClientSecretBox"/>
+
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
             <Button Content="취소" Click="Cancel_Click" IsCancel="True"/>
             <Button Content="저장" Click="Save_Click" IsDefault="True"/>

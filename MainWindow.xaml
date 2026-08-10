@@ -50,7 +50,7 @@
             <ContextMenu>
                 <MenuItem Header="새로고침" Click="Refresh_Click"/>
                 <MenuItem x:Name="ToggleClockMenuItem" Header="아날로그 시계로 전환" Click="ToggleClockStyle_Click"/>
-                <MenuItem Header="뽀모도로 설정…" Click="PomodoroSettings_Click"/>
+                <MenuItem Header="설정…" Click="Settings_Click"/>
                 <Separator/>
                 <MenuItem Header="종료" Click="Exit_Click"/>
             </ContextMenu>
@@ -95,44 +95,64 @@
             <TextBlock x:Name="WeatherText" Text="🌡 날씨 불러오는 중…"
                        FontSize="14" Foreground="White" Margin="0,2,0,0"/>
 
-            <TextBlock x:Name="SessionLabelText" Text="현재 세션"
-                       FontSize="12" Foreground="#FFAAAACC" Margin="0,6,0,2"/>
-            <Grid x:Name="UsageBarTrack" Height="6" Margin="0,0,0,2">
-                <Border CornerRadius="3" Background="#332F2F45"/>
-                <Border x:Name="UsageBar" CornerRadius="3" Background="#FF7C9EFF"
-                        HorizontalAlignment="Left" Width="0"/>
-            </Grid>
-            <TextBlock x:Name="TokenText" Text="🔥 -"
-                       FontSize="14" Foreground="White" Margin="0,2,0,0"
-                       ToolTipService.InitialShowDelay="200"/>
+            <StackPanel x:Name="SessionUsagePanel">
+                <TextBlock x:Name="SessionLabelText" Text="현재 세션"
+                           FontSize="12" Foreground="#FFAAAACC" Margin="0,6,0,2"/>
+                <Grid x:Name="UsageBarTrack" Height="6" Margin="0,0,0,2">
+                    <Border CornerRadius="3" Background="#332F2F45"/>
+                    <Border x:Name="UsageBar" CornerRadius="3" Background="#FF7C9EFF"
+                            HorizontalAlignment="Left" Width="0"/>
+                </Grid>
+                <TextBlock x:Name="TokenText" Text="🔥 -"
+                           FontSize="14" Foreground="White" Margin="0,2,0,0"
+                           ToolTipService.InitialShowDelay="200"/>
 
-            <TextBlock x:Name="ResetText" Text="⏳ 리셋 -"
-                       FontSize="14" Foreground="White" Margin="0,2,0,0"/>
+                <TextBlock x:Name="ResetText" Text="⏳ 리셋 -"
+                           FontSize="14" Foreground="White" Margin="0,2,0,0"/>
+            </StackPanel>
 
-            <TextBlock x:Name="WeeklyLabelText" Text="주간 전체"
-                       FontSize="12" Foreground="#FFAAAACC" Margin="0,8,0,2"/>
-            <Grid x:Name="WeeklyBarTrack" Height="6" Margin="0,0,0,2">
-                <Border CornerRadius="3" Background="#332F2F45"/>
-                <Border x:Name="WeeklyBar" CornerRadius="3" Background="#FFB48EFF"
-                        HorizontalAlignment="Left" Width="0"/>
-            </Grid>
-            <TextBlock x:Name="WeeklyText" Text="📊 -"
-                       FontSize="14" Foreground="White" Margin="0,2,0,0"/>
-            <TextBlock x:Name="WeeklyResetText" Text="⏳ 리셋 -"
-                       FontSize="14" Foreground="White" Margin="0,2,0,0"/>
+            <StackPanel x:Name="WeeklyUsagePanel">
+                <TextBlock x:Name="WeeklyLabelText" Text="주간 전체"
+                           FontSize="12" Foreground="#FFAAAACC" Margin="0,8,0,2"/>
+                <Grid x:Name="WeeklyBarTrack" Height="6" Margin="0,0,0,2">
+                    <Border CornerRadius="3" Background="#332F2F45"/>
+                    <Border x:Name="WeeklyBar" CornerRadius="3" Background="#FFB48EFF"
+                            HorizontalAlignment="Left" Width="0"/>
+                </Grid>
+                <TextBlock x:Name="WeeklyText" Text="📊 -"
+                           FontSize="14" Foreground="White" Margin="0,2,0,0"/>
+                <TextBlock x:Name="WeeklyResetText" Text="⏳ 리셋 -"
+                           FontSize="14" Foreground="White" Margin="0,2,0,0"/>
+            </StackPanel>
 
-            <Border Height="1" Background="#332F2F45" Margin="0,10,0,8"/>
-            <TextBlock x:Name="PomodoroStateText" Text="🍅 집중"
-                       FontSize="12" Foreground="#FFAAAACC"
-                       HorizontalAlignment="Center"/>
-            <TextBlock x:Name="PomodoroTimeText" Text="25:00"
-                       FontSize="28" FontWeight="Bold" Foreground="White"
-                       HorizontalAlignment="Center"/>
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,4,0,0">
-                <Button x:Name="PomodoroToggleButton" Content="시작"
-                        Style="{StaticResource PomoButton}" Click="PomodoroToggle_Click"/>
-                <Button Content="리셋"
-                        Style="{StaticResource PomoButton}" Click="PomodoroReset_Click"/>
+            <StackPanel x:Name="FableUsagePanel">
+                <TextBlock x:Name="FableLabelText" Text="Fable 주간"
+                           FontSize="12" Foreground="#FFAAAACC" Margin="0,8,0,2"/>
+                <Grid x:Name="FableBarTrack" Height="6" Margin="0,0,0,2">
+                    <Border CornerRadius="3" Background="#332F2F45"/>
+                    <Border x:Name="FableBar" CornerRadius="3" Background="#FFFFB37C"
+                            HorizontalAlignment="Left" Width="0"/>
+                </Grid>
+                <TextBlock x:Name="FableText" Text="✨ -"
+                           FontSize="14" Foreground="White" Margin="0,2,0,0"/>
+                <TextBlock x:Name="FableResetText" Text="⏳ 리셋 -"
+                           FontSize="14" Foreground="White" Margin="0,2,0,0"/>
+            </StackPanel>
+
+            <StackPanel x:Name="PomodoroPanel">
+                <Border Height="1" Background="#332F2F45" Margin="0,10,0,8"/>
+                <TextBlock x:Name="PomodoroStateText" Text="🍅 집중"
+                           FontSize="12" Foreground="#FFAAAACC"
+                           HorizontalAlignment="Center"/>
+                <TextBlock x:Name="PomodoroTimeText" Text="25:00"
+                           FontSize="28" FontWeight="Bold" Foreground="White"
+                           HorizontalAlignment="Center"/>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,4,0,0">
+                    <Button x:Name="PomodoroToggleButton" Content="시작"
+                            Style="{StaticResource PomoButton}" Click="PomodoroToggle_Click"/>
+                    <Button Content="리셋"
+                            Style="{StaticResource PomoButton}" Click="PomodoroReset_Click"/>
+                </StackPanel>
             </StackPanel>
 
             <Border Height="1" Background="#332F2F45" Margin="0,10,0,8"/>

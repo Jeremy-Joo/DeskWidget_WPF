@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
@@ -16,6 +17,9 @@ public partial class MainWindow : Window
     private readonly WeatherService _weatherService = new();
     private WeatherSettings _weatherSettings = WeatherSettings.Load();
     private WidgetSettings _widgetSettings = WidgetSettings.Load();
+    private readonly NewsService _newsService = new();
+    private NewsSettings _newsSettings = NewsSettings.Load();
+    private bool _newsExpanded;
 
     private DateTime? _resetAtLocal;         // 시계 틱에서 리셋 카운트다운 갱신용
     private DateTime? _weeklyResetAtLocal;
@@ -85,6 +89,7 @@ public partial class MainWindow : Window
         StartTimer(TimeSpan.FromSeconds(1), (_, _) => UpdateClock());
         StartTimer(TimeSpan.FromMinutes(1), async (_, _) => await RefreshUsageAsync());
         StartTimer(TimeSpan.FromMinutes(30), async (_, _) => await RefreshWeatherAsync());
+        StartTimer(TimeSpan.FromMinutes(30), async (_, _) => await RefreshNewsAsync());
 
         // 첫 조회 전에 지난 실행에서 저장해 둔 값을 먼저 띄운다.
         // 앱을 켜자마자 조회가 실패해도 빈 값이 아니라 직전 값이 보이게 하려는 것.
@@ -94,8 +99,10 @@ public partial class MainWindow : Window
             ApplyUsage(_lastUsage);
         }
 
+        UpdateNewsToggleText();
         _ = RefreshUsageAsync();
         _ = RefreshWeatherAsync();
+        _ = RefreshNewsAsync();
 
         _pomodoroRemaining = DurationFor(_pomodoroPhase);
         _pomodoroTimer.Tick += (_, _) => PomodoroTick();
@@ -306,6 +313,38 @@ public partial class MainWindow : Window
         }
     }
 
+    private async Task RefreshNewsAsync()
+    {
+        try
+        {
+            NewsList.ItemsSource = await _newsService.GetNewsAsync();
+        }
+        catch
+        {
+            // 조회 실패 시 마지막으로 성공한 뉴스 목록을 그대로 둔다.
+        }
+    }
+
+    private void NewsToggle_Click(object sender, MouseButtonEventArgs e)
+    {
+        _newsExpanded = !_newsExpanded;
+        NewsPanel.Visibility = _newsExpanded ? Visibility.Visible : Visibility.Collapsed;
+        UpdateNewsToggleText();
+        e.Handled = true;
+    }
+
+    private void UpdateNewsToggleText()
+    {
+        var topic = string.IsNullOrWhiteSpace(_newsSettings.Topic) ? "AI·로봇" : _newsSettings.Topic;
+        NewsToggleText.Text = $"📰 {topic} 뉴스  {(_newsExpanded ? "▾" : "▸")}";
+    }
+
+    private void NewsItem_Click(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string url } && !string.IsNullOrWhiteSpace(url))
+            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+    }
+
     private void PomodoroTick()
     {
         _pomodoroRemaining -= TimeSpan.FromSeconds(1);
@@ -375,7 +414,7 @@ public partial class MainWindow : Window
 
     private void PomodoroSettings_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new SettingsWindow(_pomodoroSettings, _weatherSettings, _widgetSettings) { Owner = this };
+        var dialog = new SettingsWindow(_pomodoroSettings, _weatherSettings, _widgetSettings, _newsSettings) { Owner = this };
         if (dialog.ShowDialog() != true) return;
 
         _pomodoroSettings = dialog.Result;
@@ -384,6 +423,11 @@ public partial class MainWindow : Window
         _weatherSettings = dialog.WeatherResult;
         _weatherSettings.Save();
         _ = RefreshWeatherAsync();
+
+        _newsSettings = dialog.NewsResult;
+        _newsSettings.Save();
+        UpdateNewsToggleText();
+        _ = RefreshNewsAsync();
 
         var usageWasOff = !_widgetSettings.ShowUsage;
         _widgetSettings = dialog.WidgetResult;
@@ -476,6 +520,7 @@ public partial class MainWindow : Window
     {
         await RefreshUsageAsync();
         await RefreshWeatherAsync();
+        await RefreshNewsAsync();
     }
 
     private void Exit_Click(object sender, RoutedEventArgs e) => Close();

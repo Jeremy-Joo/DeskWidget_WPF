@@ -8,17 +8,20 @@ public partial class SettingsWindow : Window
     public PomodoroSettings Result { get; private set; }
     public WeatherSettings WeatherResult { get; private set; }
     public WidgetSettings WidgetResult { get; private set; }
+    public NewsSettings NewsResult { get; private set; }
 
-    public SettingsWindow(PomodoroSettings current, WeatherSettings currentWeather, WidgetSettings currentWidget)
+    public SettingsWindow(PomodoroSettings current, WeatherSettings currentWeather, WidgetSettings currentWidget, NewsSettings currentNews)
     {
         InitializeComponent();
         Result = current;
         WeatherResult = currentWeather;
         WidgetResult = currentWidget;
+        NewsResult = currentNews;
         WorkBox.Text = current.WorkMinutes.ToString();
         ShortBox.Text = current.ShortBreakMinutes.ToString();
         LongBox.Text = current.LongBreakMinutes.ToString();
         WeatherCityBox.Text = currentWeather.ManualCity ?? "";
+        NewsTopicBox.Text = currentNews.Topic ?? "";
         ShowPomodoroBox.IsChecked = currentWidget.ShowPomodoro;
         ShowTemperatureBox.IsChecked = currentWidget.ShowWeatherTemperature;
         ShowLocationBox.IsChecked = currentWidget.ShowWeatherLocation;
@@ -39,6 +42,10 @@ public partial class SettingsWindow : Window
         WeatherResult = new WeatherSettings
         {
             ManualCity = string.IsNullOrWhiteSpace(WeatherCityBox.Text) ? null : WeatherCityBox.Text.Trim(),
+        };
+        NewsResult = new NewsSettings
+        {
+            Topic = string.IsNullOrWhiteSpace(NewsTopicBox.Text) ? null : NewsTopicBox.Text.Trim(),
         };
         WidgetResult = new WidgetSettings
         {

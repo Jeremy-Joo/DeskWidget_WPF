@@ -9,11 +9,15 @@ namespace DeskWidget.Services;
 /// <param name="ResetsAtUtc">5시간 세션 재설정 시각</param>
 /// <param name="WeeklyPercentUsed">주간 전체 사용률. 계정에 따라 API가 null을 주므로 nullable.</param>
 /// <param name="WeeklyResetsAtUtc">주간 재설정 시각</param>
+/// <param name="FablePercentUsed">Fable 모델 주간 사용률. limits 배열의 weekly_scoped 항목에서 오며 없을 수 있다.</param>
+/// <param name="FableResetsAtUtc">Fable 주간 재설정 시각</param>
 public record ClaudeUsage(
     double PercentUsed,
     DateTime ResetsAtUtc,
     double? WeeklyPercentUsed = null,
-    DateTime? WeeklyResetsAtUtc = null);
+    DateTime? WeeklyResetsAtUtc = null,
+    double? FablePercentUsed = null,
+    DateTime? FableResetsAtUtc = null);
 
 /// <summary>
 /// Claude 계정의 5시간 세션 사용량을 Anthropic OAuth usage API에서 직접 조회한다.
@@ -73,7 +77,27 @@ public class ClaudeUsageApiService
                 weeklyResetsAt = DateTimeOffset.Parse(r.GetString()!).UtcDateTime;
         }
 
-        return new ClaudeUsage(percent, resetsAt, weeklyPercent, weeklyResetsAt);
+        // limits 배열의 weekly_scoped 항목 중 Fable 모델 범위 사용량. 계정/시점에 따라 없을 수 있다.
+        double? fablePercent = null;
+        DateTime? fableResetsAt = null;
+        if (doc.RootElement.TryGetProperty("limits", out var limits)
+            && limits.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var limit in limits.EnumerateArray())
+            {
+                if (!limit.TryGetProperty("scope", out var scope) || scope.ValueKind != JsonValueKind.Object) continue;
+                if (!scope.TryGetProperty("model", out var model) || model.ValueKind != JsonValueKind.Object) continue;
+                if (!model.TryGetProperty("display_name", out var name) || name.GetString() != "Fable") continue;
+
+                if (limit.TryGetProperty("percent", out var p) && p.ValueKind == JsonValueKind.Number)
+                    fablePercent = p.GetDouble();
+                if (limit.TryGetProperty("resets_at", out var r) && r.ValueKind == JsonValueKind.String)
+                    fableResetsAt = DateTimeOffset.Parse(r.GetString()!).UtcDateTime;
+                break;
+            }
+        }
+
+        return new ClaudeUsage(percent, resetsAt, weeklyPercent, weeklyResetsAt, fablePercent, fableResetsAt);
     }
 
     private static string ReadAccessToken()

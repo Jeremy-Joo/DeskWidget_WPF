@@ -19,6 +19,7 @@ public partial class MainWindow : Window
 
     private DateTime? _resetAtLocal;         // 시계 틱에서 리셋 카운트다운 갱신용
     private DateTime? _weeklyResetAtLocal;
+    private DateTime? _fableResetAtLocal;
     private bool _usageRefreshing;
 
     // 조회 실패 시 마지막으로 성공한 값을 그대로 계속 보여준다.
@@ -123,19 +124,31 @@ public partial class MainWindow : Window
 
         if (_resetAtLocal is DateTime end)
         {
-            var session = FormatRemaining(end - now);
             if (_widgetSettings.CompactUsage)
             {
-                var weeklyPart = _weeklyResetAtLocal is DateTime combinedEnd ? FormatRemaining(combinedEnd - now) : "-";
-                ResetText.Text = $"⏳ {session} / {weeklyPart}";
+                ResetText.Text = BuildCompactResetLine(now);
             }
             else
             {
-                ResetText.Text = "⏳ " + session;
+                ResetText.Text = "⏳ " + FormatRemaining(end - now);
                 if (_weeklyResetAtLocal is DateTime weeklyEnd)
                     WeeklyResetText.Text = "⏳ " + FormatRemaining(weeklyEnd - now);
+                if (_fableResetAtLocal is DateTime fableEnd)
+                    FableResetText.Text = "⏳ " + FormatRemaining(fableEnd - now);
             }
         }
+    }
+
+    // 간결 모드에서 세션/주간/Fable 재설정 카운트다운을 한 줄로 합친다 (켜진 항목만).
+    private string BuildCompactResetLine(DateTime now)
+    {
+        var segments = new List<string>();
+        if (_resetAtLocal is DateTime sessionEnd) segments.Add(FormatRemaining(sessionEnd - now));
+        if (_widgetSettings.ShowWeekly)
+            segments.Add(_weeklyResetAtLocal is DateTime weeklyEnd ? FormatRemaining(weeklyEnd - now) : "-");
+        if (_widgetSettings.ShowFable)
+            segments.Add(_fableResetAtLocal is DateTime fableEnd ? FormatRemaining(fableEnd - now) : "-");
+        return "⏳ " + string.Join(" / ", segments);
     }
 
     // 위젯이 자정을 넘겨 계속 떠 있으면 시계(DateText)는 오늘로 넘어가지만
@@ -156,11 +169,17 @@ public partial class MainWindow : Window
         PomodoroPanel.Visibility = _widgetSettings.ShowPomodoro ? Visibility.Visible : Visibility.Collapsed;
         UsagePanel.Visibility = _widgetSettings.ShowUsage ? Visibility.Visible : Visibility.Collapsed;
 
-        var compact = _widgetSettings.CompactUsage ? Visibility.Collapsed : Visibility.Visible;
-        SessionLabelText.Visibility = compact;
-        WeeklyLabelText.Visibility = compact;
-        WeeklyText.Visibility = compact;
-        WeeklyResetText.Visibility = compact;
+        SessionLabelText.Visibility = _widgetSettings.CompactUsage ? Visibility.Collapsed : Visibility.Visible;
+        WeeklyUsagePanel.Visibility = _widgetSettings.ShowWeekly && !_widgetSettings.CompactUsage
+            ? Visibility.Visible : Visibility.Collapsed;
+        FableUsagePanel.Visibility = _widgetSettings.ShowFable && !_widgetSettings.CompactUsage
+            ? Visibility.Visible : Visibility.Collapsed;
+
+        // 숨겨졌다 다시 보이면 레이아웃이 끝나야 바 트랙 폭이 잡히므로 한 박자 늦춰 다시 그린다.
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        {
+            if (_lastUsage is not null) ApplyUsage(_lastUsage);
+        }));
     }
 
     // 주간 창은 남은 시간이 하루를 넘으므로 "일"까지 다룬다.
@@ -202,12 +221,16 @@ public partial class MainWindow : Window
             {
                 SetBar(UsageBarTrack, UsageBar, null);
                 SetBar(WeeklyBarTrack, WeeklyBar, null);
-                TokenText.Text = _widgetSettings.CompactUsage ? "🔥 -/-" : "🔥 -";
+                SetBar(FableBarTrack, FableBar, null);
+                TokenText.Text = "🔥 -";
                 WeeklyText.Text = "📊 -";
+                FableText.Text = "✨ -";
                 _resetAtLocal = null;
                 _weeklyResetAtLocal = null;
-                ResetText.Text = _widgetSettings.CompactUsage ? "⏳ - / -" : "⏳ -";
+                _fableResetAtLocal = null;
+                ResetText.Text = "⏳ -";
                 WeeklyResetText.Text = "⏳ -";
+                FableResetText.Text = "⏳ -";
             }
         }
         finally
@@ -220,13 +243,14 @@ public partial class MainWindow : Window
     {
         SetBar(UsageBarTrack, UsageBar, usage.PercentUsed);
         SetBar(WeeklyBarTrack, WeeklyBar, usage.WeeklyPercentUsed);
+        SetBar(FableBarTrack, FableBar, usage.FablePercentUsed);
         _resetAtLocal = usage.ResetsAtUtc.ToLocalTime();
         _weeklyResetAtLocal = usage.WeeklyResetsAtUtc?.ToLocalTime();
+        _fableResetAtLocal = usage.FableResetsAtUtc?.ToLocalTime();
 
         if (_widgetSettings.CompactUsage)
         {
-            var weeklyPercentText = usage.WeeklyPercentUsed is double weekly ? $"{weekly:0.#}%" : "-";
-            TokenText.Text = $"🔥 {usage.PercentUsed:0.#}%/{weeklyPercentText}";
+            TokenText.Text = BuildCompactPercentLine(usage);
         }
         else
         {
@@ -235,9 +259,25 @@ public partial class MainWindow : Window
                 ? $"📊 {weekly:0.#}% 사용됨"
                 : "📊 -";
             if (_weeklyResetAtLocal is null) WeeklyResetText.Text = "⏳ -";
+
+            FableText.Text = usage.FablePercentUsed is double fable
+                ? $"✨ {fable:0.#}% 사용됨"
+                : "✨ -";
+            if (_fableResetAtLocal is null) FableResetText.Text = "⏳ -";
         }
 
         UpdateClock();
+    }
+
+    // 간결 모드에서 세션/주간/Fable 사용률을 한 줄로 합친다 (켜진 항목만).
+    private string BuildCompactPercentLine(ClaudeUsage usage)
+    {
+        var segments = new List<string> { $"{usage.PercentUsed:0.#}%" };
+        if (_widgetSettings.ShowWeekly)
+            segments.Add(usage.WeeklyPercentUsed is double weekly ? $"{weekly:0.#}%" : "-");
+        if (_widgetSettings.ShowFable)
+            segments.Add(usage.FablePercentUsed is double fable ? $"{fable:0.#}%" : "-");
+        return "🔥 " + string.Join("/", segments);
     }
 
     private static void SetBar(Grid track, Border bar, double? percent)
@@ -345,10 +385,14 @@ public partial class MainWindow : Window
         _weatherSettings.Save();
         _ = RefreshWeatherAsync();
 
+        var usageWasOff = !_widgetSettings.ShowUsage;
         _widgetSettings = dialog.WidgetResult;
         _widgetSettings.Save();
         ApplyWidgetSettings();
-        if (_lastUsage is not null) ApplyUsage(_lastUsage);
+
+        // 꺼져 있는 동안은 조회를 멈췄으므로, 다시 켜지면 즉시 한 번 갱신한다.
+        if (usageWasOff && _widgetSettings.ShowUsage)
+            _ = RefreshUsageAsync();
 
         // 진행 중이 아니면 현재 표시를 새 설정으로 바로 갱신
         if (!_pomodoroRunning)

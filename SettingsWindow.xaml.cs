@@ -23,6 +23,8 @@ public partial class SettingsWindow : Window
         ShowTemperatureBox.IsChecked = currentWidget.ShowWeatherTemperature;
         ShowLocationBox.IsChecked = currentWidget.ShowWeatherLocation;
         ShowUsageBox.IsChecked = currentWidget.ShowUsage;
+        ShowWeeklyBox.IsChecked = currentWidget.ShowWeekly;
+        ShowFableBox.IsChecked = currentWidget.ShowFable;
         CompactUsageBox.IsChecked = currentWidget.CompactUsage;
     }
 
@@ -44,6 +46,8 @@ public partial class SettingsWindow : Window
             ShowWeatherTemperature = ShowTemperatureBox.IsChecked ?? true,
             ShowWeatherLocation = ShowLocationBox.IsChecked ?? true,
             ShowUsage = ShowUsageBox.IsChecked ?? true,
+            ShowWeekly = ShowWeeklyBox.IsChecked ?? true,
+            ShowFable = ShowFableBox.IsChecked ?? true,
             CompactUsage = CompactUsageBox.IsChecked ?? false,
         };
         DialogResult = true;

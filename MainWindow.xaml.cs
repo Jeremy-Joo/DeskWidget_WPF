@@ -197,12 +197,12 @@ public partial class MainWindow : Window
     private void ApplyUsage(ClaudeUsage usage)
     {
         SetBar(UsageBarTrack, UsageBar, usage.PercentUsed);
-        TokenText.Text = $"🔥 {usage.PercentUsed:0.#} % 사용됨";
+        TokenText.Text = $"🔥 {usage.PercentUsed:0.#}  % 사용됨";
         _resetAtLocal = usage.ResetsAtUtc.ToLocalTime();
 
         SetBar(WeeklyBarTrack, WeeklyBar, usage.WeeklyPercentUsed);
         WeeklyText.Text = usage.WeeklyPercentUsed is double weekly
-            ? $"📊 {weekly:0.#} % 사용됨"
+            ? $"📊 {weekly:0.#}  % 사용됨"
             : "📊 -";
         _weeklyResetAtLocal = usage.WeeklyResetsAtUtc?.ToLocalTime();
         if (_weeklyResetAtLocal is null) WeeklyResetText.Text = "⏳ -";
@@ -295,7 +295,11 @@ public partial class MainWindow : Window
             .Select(n => new NewsItemView(n.Title, $"{n.Source} · {FormatNewsAge(n.PublishedAt, now)}", n.Link))
             .ToList();
 
-        NewsStatusText.Text = _newsPool.Count == 0 ? "뉴스가 없습니다" : "";
+        // 새로고침을 눌러도 상위 헤드라인이 그대로일 때가 많아, 목록이 안 바뀐 걸 "새로고침이
+        // 안 된다"고 오해하기 쉽다. 마지막으로 조회에 성공한 시각을 남겨 눈으로 확인할 수 있게 한다.
+        NewsStatusText.Text = _newsPool.Count == 0
+            ? "뉴스가 없습니다"
+            : $"마지막 새로고침 {now:HH:mm:ss}";
     }
 
     private static string FormatNewsAge(DateTimeOffset? publishedAt, DateTimeOffset now)

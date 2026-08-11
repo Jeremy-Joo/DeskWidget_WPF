@@ -14,6 +14,8 @@ public class UsageCache
     public DateTime ResetsAtUtc { get; set; }
     public double? WeeklyPercentUsed { get; set; }
     public DateTime? WeeklyResetsAtUtc { get; set; }
+    public double? FablePercentUsed { get; set; }
+    public DateTime? FableResetsAtUtc { get; set; }
 
     /// <summary>이 값을 실제로 조회해 온 시각. "언제 기준 값인지" 표시에 쓴다.</summary>
     public DateTime FetchedAtUtc { get; set; }
@@ -51,6 +53,8 @@ public class UsageCache
                 ResetsAtUtc = usage.ResetsAtUtc,
                 WeeklyPercentUsed = usage.WeeklyPercentUsed,
                 WeeklyResetsAtUtc = usage.WeeklyResetsAtUtc,
+                FablePercentUsed = usage.FablePercentUsed,
+                FableResetsAtUtc = usage.FableResetsAtUtc,
                 FetchedAtUtc = DateTime.UtcNow,
             };
             File.WriteAllText(FilePath, JsonSerializer.Serialize(cache));
@@ -59,5 +63,5 @@ public class UsageCache
     }
 
     public ClaudeUsage ToUsage() =>
-        new(PercentUsed, ResetsAtUtc, WeeklyPercentUsed, WeeklyResetsAtUtc);
+        new(PercentUsed, ResetsAtUtc, WeeklyPercentUsed, WeeklyResetsAtUtc, FablePercentUsed, FableResetsAtUtc);
 }

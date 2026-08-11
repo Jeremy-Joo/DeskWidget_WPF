@@ -6,26 +6,61 @@ using System.Xml.Linq;
 
 namespace DeskWidget.Services;
 
-public record NewsItem(string Title, string Link, string Source, DateTimeOffset? PublishedAt);
+public record NewsItem(string Title, string Link, string? Source, DateTimeOffset? PublishedAt)
+{
+    // 출처와 게재 시각을 한 줄로 합친 표시용 문자열 ("연합뉴스 · 3시간 전").
+    public string MetaLine
+    {
+        get
+        {
+            var time = PublishedAt is { } t ? FormatRelative(t) : null;
+            if (Source is null) return time ?? "";
+            return time is null ? Source : $"{Source} · {time}";
+        }
+    }
+
+    private static string FormatRelative(DateTimeOffset published)
+    {
+        var span = DateTimeOffset.Now - published;
+        if (span.TotalMinutes < 1) return "방금";
+        if (span.TotalMinutes < 60) return $"{(int)span.TotalMinutes}분 전";
+        if (span.TotalHours < 24) return $"{(int)span.TotalHours}시간 전";
+        if (span.TotalDays < 7) return $"{(int)span.TotalDays}일 전";
+        return published.ToString("MM/dd");
+    }
+}
 
 /// <summary>
-/// 구글 뉴스 RSS(키 불필요)와 네이버 뉴스 검색 API(선택, Client ID/Secret 필요)를 함께 조회해
-/// 최신순으로 합친다. 네이버 자격 증명이 없으면 구글 뉴스만 반환한다.
-/// 둘 중 하나가 실패해도 나머지 결과는 그대로 보여준다.
+/// Google News RSS(무료, 인증 불필요)와 네이버 뉴스 검색 API(선택, Client ID/Secret 필요)를
+/// 검색어 하나로 함께 조회해 최신순으로 합친다. 네이버 자격 증명이 없으면 구글만 쓴다 —
+/// 둘 중 하나가 실패해도 나머지 결과는 그대로 반환한다. 검색어(주제)는 NewsSettings.Topic을
+/// 그대로 쓰며, 주제가 없으면 아무것도 가져오지 않는다 (뉴스 패널 자체를 표시하지 않는 게
+/// 호출 쪽 책임이다).
 /// </summary>
 public class NewsService
 {
+    private const int DefaultCount = 5;
+
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(10) };
     private static readonly Regex HtmlTagPattern = new("<.*?>", RegexOptions.Compiled);
 
-    public async Task<List<NewsItem>> GetNewsAsync(int count = 20)
+    public async Task<List<NewsItem>> GetNewsAsync()
     {
+        var topic = NewsSettings.Load().Topic;
+        if (string.IsNullOrWhiteSpace(topic)) return [];
+        return await GetNewsAsync(topic, DefaultCount);
+    }
+
+    public async Task<List<NewsItem>> GetNewsAsync(string topic, int count)
+    {
+        if (string.IsNullOrWhiteSpace(topic)) return [];
+
         var settings = NewsSettings.Load();
 
-        var googleTask = SafeAsync(GetGoogleNewsAsync(settings.Keyword, count));
+        var googleTask = SafeAsync(GetGoogleNewsAsync(topic, count));
         var naverTask = string.IsNullOrWhiteSpace(settings.NaverClientId) || string.IsNullOrWhiteSpace(settings.NaverClientSecret)
             ? Task.FromResult(new List<NewsItem>())
-            : SafeAsync(GetNaverNewsAsync(settings.Keyword, settings.NaverClientId, settings.NaverClientSecret, count));
+            : SafeAsync(GetNaverNewsAsync(topic, settings.NaverClientId, settings.NaverClientSecret, count));
 
         var results = await Task.WhenAll(googleTask, naverTask);
 
@@ -44,42 +79,40 @@ public class NewsService
         catch { return new List<NewsItem>(); }
     }
 
-    private static async Task<List<NewsItem>> GetGoogleNewsAsync(string? keyword, int count)
+    private static async Task<List<NewsItem>> GetGoogleNewsAsync(string topic, int count)
     {
-        var url = string.IsNullOrWhiteSpace(keyword)
-            ? "https://news.google.com/rss?hl=ko&gl=KR&ceid=KR:ko"
-            : $"https://news.google.com/rss/search?q={Uri.EscapeDataString(keyword)}&hl=ko&gl=KR&ceid=KR:ko";
-
+        var url = "https://news.google.com/rss/search?q=" + Uri.EscapeDataString(topic) + "&hl=ko&gl=KR&ceid=KR:ko";
         var xml = await Http.GetStringAsync(url);
         var doc = XDocument.Parse(xml);
 
-        return doc.Descendants("item").Take(count).Select(item =>
-        {
-            var rawTitle = item.Element("title")?.Value ?? "";
-            var sourceElement = item.Element("source")?.Value;
-            var (title, source) = SplitGoogleTitle(rawTitle, sourceElement);
-            var link = item.Element("link")?.Value ?? "";
-            var pubDate = DateTimeOffset.TryParse(item.Element("pubDate")?.Value, out var d) ? d : (DateTimeOffset?)null;
-            return new NewsItem(title, link, source, pubDate);
-        }).ToList();
+        return doc.Descendants("item")
+            .Take(count)
+            .Select(ToNewsItem)
+            .ToList();
     }
 
-    // 구글 뉴스 제목은 보통 "실제 제목 - 출처" 형식이라, <source> 태그가 없는 경우를 대비해 분리해 둔다.
-    private static (string Title, string Source) SplitGoogleTitle(string rawTitle, string? sourceElement)
+    private static NewsItem ToNewsItem(XElement item)
     {
-        if (!string.IsNullOrWhiteSpace(sourceElement))
-            return (rawTitle, sourceElement);
+        var rawTitle = item.Element("title")?.Value ?? "";
+        var link = item.Element("link")?.Value ?? "";
 
+        // Google News 제목은 보통 "헤드라인 - 언론사" 형태라 언론사명을 분리해 낸다.
         var idx = rawTitle.LastIndexOf(" - ", StringComparison.Ordinal);
-        return idx > 0 ? (rawTitle[..idx], rawTitle[(idx + 3)..]) : (rawTitle, "Google 뉴스");
+        var title = idx > 0 ? rawTitle[..idx] : rawTitle;
+        var source = idx > 0 ? rawTitle[(idx + 3)..] : null;
+
+        var pubDateRaw = item.Element("pubDate")?.Value;
+        var publishedAt = pubDateRaw != null && DateTimeOffset.TryParse(pubDateRaw, out var parsed)
+            ? parsed
+            : (DateTimeOffset?)null;
+
+        return new NewsItem(title, link, source, publishedAt);
     }
 
-    private static async Task<List<NewsItem>> GetNaverNewsAsync(
-        string? keyword, string clientId, string clientSecret, int count)
+    private static async Task<List<NewsItem>> GetNaverNewsAsync(string topic, string clientId, string clientSecret, int count)
     {
-        var query = string.IsNullOrWhiteSpace(keyword) ? "속보" : keyword;
         var url = "https://openapi.naver.com/v1/search/news.json" +
-                  $"?query={Uri.EscapeDataString(query)}&display={Math.Min(count, 100)}&sort=date";
+                  $"?query={Uri.EscapeDataString(topic)}&display={Math.Min(count, 100)}&sort=date";
 
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
         request.Headers.Add("X-Naver-Client-Id", clientId);

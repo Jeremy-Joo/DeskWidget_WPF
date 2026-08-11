@@ -4,13 +4,17 @@ using System.Text.Json;
 namespace DeskWidget.Services;
 
 /// <summary>
-/// 뉴스 검색어와 네이버 뉴스 검색 API 자격 증명(선택). 구글 뉴스는 키 없이 항상 조회되고,
-/// 네이버 Client ID/Secret이 비어 있으면 네이버 뉴스는 건너뛴다.
+/// 뉴스 피드 검색 주제와 네이버 뉴스 검색 API 자격 증명(선택)을 담는다. Topic이 비어 있으면
+/// 뉴스 패널 자체를 표시하지 않는다. 네이버 Client ID/Secret이 비어 있으면 구글 뉴스만 쓴다.
 /// 발급: https://developers.naver.com/apps (검색 API 사용 신청)
 /// </summary>
 public class NewsSettings
 {
-    public string? Keyword { get; set; }
+    public string? Topic { get; set; }
+
+    // 뉴스 그리드 모드(전체화면)에서 열별로 보여줄 주제 목록. 최대 10개.
+    public List<string> GridTopics { get; set; } = [];
+
     public string? NaverClientId { get; set; }
     public string? NaverClientSecret { get; set; }
 

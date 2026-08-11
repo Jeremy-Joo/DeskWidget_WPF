@@ -15,18 +15,15 @@ public partial class MainWindow : Window
     private readonly ClaudeUsageApiService _usageApiService = new();
     private readonly WeatherService _weatherService = new();
     private WeatherSettings _weatherSettings = WeatherSettings.Load();
-
+    private WidgetSettings _widgetSettings = WidgetSettings.Load();
     private readonly NewsService _newsService = new();
     private NewsSettings _newsSettings = NewsSettings.Load();
-    private List<NewsItem> _newsPool = new();
-    private int _newsShown = 5;
     private bool _newsExpanded;
-    private bool _newsRefreshing;
-
-    private record NewsItemView(string Title, string Subtitle, string Link);
+    private NewsGridWindow? _newsGridWindow;
 
     private DateTime? _resetAtLocal;         // 시계 틱에서 리셋 카운트다운 갱신용
     private DateTime? _weeklyResetAtLocal;
+    private DateTime? _fableResetAtLocal;
     private bool _usageRefreshing;
 
     // 조회 실패 시 마지막으로 성공한 값을 그대로 계속 보여준다.
@@ -86,12 +83,14 @@ public partial class MainWindow : Window
         Left = area.Right - ActualWidth - 8;
         Top = area.Top + 8;
 
+        ApplyWidgetSettings();
+        ApplyNewsSettings();
+
         UpdateClock();
         StartTimer(TimeSpan.FromSeconds(1), (_, _) => UpdateClock());
         StartTimer(TimeSpan.FromMinutes(1), async (_, _) => await RefreshUsageAsync());
         StartTimer(TimeSpan.FromMinutes(30), async (_, _) => await RefreshWeatherAsync());
-        // 패널을 펼쳐 본 적이 있을 때만 주기적으로 새로고침한다 (접혀 있으면 API 호출 안 함).
-        StartTimer(TimeSpan.FromMinutes(30), async (_, _) => { if (_newsExpanded) await RefreshNewsAsync(); });
+        StartTimer(TimeSpan.FromMinutes(30), async (_, _) => await RefreshNewsAsync());
 
         // 첫 조회 전에 지난 실행에서 저장해 둔 값을 먼저 띄운다.
         // 앱을 켜자마자 조회가 실패해도 빈 값이 아니라 직전 값이 보이게 하려는 것.
@@ -103,6 +102,7 @@ public partial class MainWindow : Window
 
         _ = RefreshUsageAsync();
         _ = RefreshWeatherAsync();
+        _ = RefreshNewsAsync();
 
         _pomodoroRemaining = DurationFor(_pomodoroPhase);
         _pomodoroTimer.Tick += (_, _) => PomodoroTick();
@@ -130,10 +130,32 @@ public partial class MainWindow : Window
         HourHandRotate.Angle = (now.Hour % 12 + minutes / 60.0) * 30;
 
         if (_resetAtLocal is DateTime end)
-            ResetText.Text = "⏳ " + FormatRemaining(end - now);
+        {
+            if (_widgetSettings.CompactUsage)
+            {
+                ResetText.Text = BuildCompactResetLine(now);
+            }
+            else
+            {
+                ResetText.Text = "⏳ " + FormatRemaining(end - now);
+                if (_weeklyResetAtLocal is DateTime weeklyEnd)
+                    WeeklyResetText.Text = "⏳ " + FormatRemaining(weeklyEnd - now);
+                if (_fableResetAtLocal is DateTime fableEnd)
+                    FableResetText.Text = "⏳ " + FormatRemaining(fableEnd - now);
+            }
+        }
+    }
 
-        if (_weeklyResetAtLocal is DateTime weeklyEnd)
-            WeeklyResetText.Text = "⏳ " + FormatRemaining(weeklyEnd - now);
+    // 간결 모드에서 세션/주간/Fable 재설정 카운트다운을 한 줄로 합친다 (켜진 항목만).
+    private string BuildCompactResetLine(DateTime now)
+    {
+        var segments = new List<string>();
+        if (_resetAtLocal is DateTime sessionEnd) segments.Add(FormatRemaining(sessionEnd - now));
+        if (_widgetSettings.ShowWeekly)
+            segments.Add(_weeklyResetAtLocal is DateTime weeklyEnd ? FormatRemaining(weeklyEnd - now) : "-");
+        if (_widgetSettings.ShowFable)
+            segments.Add(_fableResetAtLocal is DateTime fableEnd ? FormatRemaining(fableEnd - now) : "-");
+        return "⏳ " + string.Join(" / ", segments);
     }
 
     // 위젯이 자정을 넘겨 계속 떠 있으면 시계(DateText)는 오늘로 넘어가지만
@@ -149,10 +171,36 @@ public partial class MainWindow : Window
         _notes.Save();
     }
 
-    // 주간 창은 남은 시간이 하루를 넘으므로 "일"까지 다룬다.
-    private static string FormatRemaining(TimeSpan remain)
+    private void ApplyWidgetSettings()
     {
-        if (remain <= TimeSpan.Zero) return "재설정 대기 중";
+        PomodoroPanel.Visibility = _widgetSettings.ShowPomodoro ? Visibility.Visible : Visibility.Collapsed;
+        UsagePanel.Visibility = _widgetSettings.ShowUsage ? Visibility.Visible : Visibility.Collapsed;
+
+        SessionLabelText.Visibility = _widgetSettings.CompactUsage ? Visibility.Collapsed : Visibility.Visible;
+        WeeklyUsagePanel.Visibility = _widgetSettings.ShowWeekly && !_widgetSettings.CompactUsage
+            ? Visibility.Visible : Visibility.Collapsed;
+        FableUsagePanel.Visibility = _widgetSettings.ShowFable && !_widgetSettings.CompactUsage
+            ? Visibility.Visible : Visibility.Collapsed;
+
+        // 숨겨졌다 다시 보이면 레이아웃이 끝나야 바 트랙 폭이 잡히므로 한 박자 늦춰 다시 그린다.
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        {
+            if (_lastUsage is not null) ApplyUsage(_lastUsage);
+        }));
+    }
+
+    // 주간 창은 남은 시간이 하루를 넘으므로 "일"까지 다룬다.
+    private string FormatRemaining(TimeSpan remain)
+    {
+        if (remain <= TimeSpan.Zero) return _widgetSettings.CompactUsage ? "-" : "재설정 대기 중";
+
+        if (_widgetSettings.CompactUsage)
+        {
+            if (remain.TotalDays >= 1) return $"{(int)remain.TotalDays}d {remain.Hours}h";
+            if (remain.TotalHours >= 1) return $"{(int)remain.TotalHours}h {remain.Minutes}m";
+            return $"{remain.Minutes}m";
+        }
+
         if (remain.TotalDays >= 1) return $"{(int)remain.TotalDays}일 {remain.Hours}시간 후 재설정";
         if (remain.TotalHours >= 1) return $"{(int)remain.TotalHours}시간 {remain.Minutes}분 후 재설정";
         return $"{remain.Minutes}분 후 재설정";
@@ -160,7 +208,7 @@ public partial class MainWindow : Window
 
     private async Task RefreshUsageAsync()
     {
-        if (_usageRefreshing) return;
+        if (_usageRefreshing || !_widgetSettings.ShowUsage) return;
         _usageRefreshing = true;
         try
         {
@@ -180,12 +228,16 @@ public partial class MainWindow : Window
             {
                 SetBar(UsageBarTrack, UsageBar, null);
                 SetBar(WeeklyBarTrack, WeeklyBar, null);
+                SetBar(FableBarTrack, FableBar, null);
                 TokenText.Text = "🔥 -";
                 WeeklyText.Text = "📊 -";
+                FableText.Text = "✨ -";
                 _resetAtLocal = null;
                 _weeklyResetAtLocal = null;
+                _fableResetAtLocal = null;
                 ResetText.Text = "⏳ -";
                 WeeklyResetText.Text = "⏳ -";
+                FableResetText.Text = "⏳ -";
             }
         }
         finally
@@ -197,17 +249,42 @@ public partial class MainWindow : Window
     private void ApplyUsage(ClaudeUsage usage)
     {
         SetBar(UsageBarTrack, UsageBar, usage.PercentUsed);
-        TokenText.Text = $"🔥 {usage.PercentUsed:0.#}  % 사용됨";
-        _resetAtLocal = usage.ResetsAtUtc.ToLocalTime();
-
         SetBar(WeeklyBarTrack, WeeklyBar, usage.WeeklyPercentUsed);
-        WeeklyText.Text = usage.WeeklyPercentUsed is double weekly
-            ? $"📊 {weekly:0.#}  % 사용됨"
-            : "📊 -";
+        SetBar(FableBarTrack, FableBar, usage.FablePercentUsed);
+        _resetAtLocal = usage.ResetsAtUtc.ToLocalTime();
         _weeklyResetAtLocal = usage.WeeklyResetsAtUtc?.ToLocalTime();
-        if (_weeklyResetAtLocal is null) WeeklyResetText.Text = "⏳ -";
+        _fableResetAtLocal = usage.FableResetsAtUtc?.ToLocalTime();
+
+        if (_widgetSettings.CompactUsage)
+        {
+            TokenText.Text = BuildCompactPercentLine(usage);
+        }
+        else
+        {
+            TokenText.Text = $"🔥 {usage.PercentUsed:0.#}  % 사용됨";
+            WeeklyText.Text = usage.WeeklyPercentUsed is double weekly
+                ? $"📊 {weekly:0.#}  % 사용됨"
+                : "📊 -";
+            if (_weeklyResetAtLocal is null) WeeklyResetText.Text = "⏳ -";
+
+            FableText.Text = usage.FablePercentUsed is double fable
+                ? $"✨ {fable:0.#}  % 사용됨"
+                : "✨ -";
+            if (_fableResetAtLocal is null) FableResetText.Text = "⏳ -";
+        }
 
         UpdateClock();
+    }
+
+    // 간결 모드에서 세션/주간/Fable 사용률을 한 줄로 합친다 (켜진 항목만).
+    private string BuildCompactPercentLine(ClaudeUsage usage)
+    {
+        var segments = new List<string> { $"{usage.PercentUsed:0.#}  %" };
+        if (_widgetSettings.ShowWeekly)
+            segments.Add(usage.WeeklyPercentUsed is double weekly ? $"{weekly:0.#}  %" : "-");
+        if (_widgetSettings.ShowFable)
+            segments.Add(usage.FablePercentUsed is double fable ? $"{fable:0.#}  %" : "-");
+        return string.Join("   /   ", segments);
     }
 
     private static void SetBar(Grid track, Border bar, double? percent)
@@ -223,7 +300,12 @@ public partial class MainWindow : Window
         try
         {
             var w = await _weatherService.GetWeatherAsync();
-            WeatherText.Text = $"{w.Emoji} {w.TemperatureC:0.#}°  {w.Description} · {w.City}";
+
+            var parts = new List<string> { w.Emoji };
+            if (_widgetSettings.ShowWeatherTemperature) parts.Add($"{w.TemperatureC:0.#}°");
+            parts.Add(w.Description);
+            if (_widgetSettings.ShowWeatherLocation) parts.Add($"· {w.City}");
+            WeatherText.Text = string.Join(" ", parts);
         }
         catch
         {
@@ -231,97 +313,93 @@ public partial class MainWindow : Window
         }
     }
 
-    private void NewsToggle_Click(object sender, MouseButtonEventArgs e)
+    // 뉴스 주제가 비어 있으면 패널 자체를 숨기고 조회도 하지 않는다 (기본 주제로 대신 채우지 않는다).
+    private void ApplyNewsSettings()
     {
-        _newsExpanded = !_newsExpanded;
-        NewsPanel.Visibility = _newsExpanded ? Visibility.Visible : Visibility.Collapsed;
-        NewsToggleText.Text = _newsExpanded ? "📰 뉴스  ▾" : "📰 뉴스  ▸";
-        e.Handled = true;
-
-        if (_newsExpanded && _newsPool.Count == 0)
-            _ = RefreshNewsAsync();
+        NewsSection.Visibility = string.IsNullOrWhiteSpace(_newsSettings.Topic)
+            ? Visibility.Collapsed : Visibility.Visible;
+        UpdateNewsToggleText();
     }
 
     private async Task RefreshNewsAsync()
     {
-        if (_newsRefreshing) return;
-        _newsRefreshing = true;
-        NewsStatusText.Text = "불러오는 중…";
+        if (string.IsNullOrWhiteSpace(_newsSettings.Topic)) return;
         try
         {
-            _newsPool = await _newsService.GetNewsAsync(20);
-            _newsShown = Math.Min(5, _newsPool.Count);
-            RenderNewsList();
+            var items = await _newsService.GetNewsAsync();
+            NewsList.ItemsSource = items;
+
+            // 상위 헤드라인은 몇 분 안에는 잘 안 바뀌는 경우가 많아, 새로고침을 눌러도 목록이
+            // 그대로면 "새로고침이 안 된다"고 오해하기 쉽다. 조회 성공 시각을 남겨 조회 자체는
+            // 됐다는 걸 눈으로 확인할 수 있게 한다.
+            NewsStatusText.Text = items.Count == 0 ? "뉴스가 없습니다" : $"마지막 새로고침 {DateTime.Now:HH:mm:ss}";
         }
         catch
         {
-            // 조회 실패 시 이전 목록을 그대로 둔다. 한 번도 성공한 적이 없을 때만 실패 문구를 보여준다.
-            NewsStatusText.Text = _newsPool.Count == 0 ? "뉴스를 불러오지 못했습니다" : "";
-        }
-        finally
-        {
-            _newsRefreshing = false;
+            // 조회 실패 시 마지막으로 성공한 뉴스 목록을 그대로 둔다.
         }
     }
 
-    // "더보기"는 이미 받아 둔 목록 안에서 우선 더 보여주고, 바닥나면 그때 추가로 조회한다.
-    private async void NewsMore_Click(object sender, RoutedEventArgs e)
+    private void NewsToggle_Click(object sender, MouseButtonEventArgs e)
     {
-        if (_newsShown < _newsPool.Count)
+        _newsExpanded = !_newsExpanded;
+        NewsPanel.Visibility = _newsExpanded ? Visibility.Visible : Visibility.Collapsed;
+        UpdateNewsToggleText();
+        e.Handled = true;
+    }
+
+    private async void NewsRefresh_Click(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        await RefreshNewsAsync();
+    }
+
+    // X 버튼/Esc로 그리드를 닫았을 수도 있으니 메뉴를 열 때마다 실제 상태로 라벨을 맞춘다.
+    private void ContextMenu_Opened(object sender, RoutedEventArgs e)
+    {
+        NewsGridMenuItem.Header = _newsGridWindow is { IsVisible: true } ? "뉴스 그리드 끄기" : "뉴스 그리드 보기";
+    }
+
+    // 메뉴를 다시 클릭하면 켜져 있던 그리드는 끄고, 꺼져 있으면 켠다 (켤 때 칸 비율은 유지됨).
+    private void NewsGrid_Click(object sender, RoutedEventArgs e)
+    {
+        if (_newsGridWindow is { IsVisible: true })
         {
-            _newsShown = Math.Min(_newsShown + 5, _newsPool.Count);
-            RenderNewsList();
+            _newsGridWindow.Hide();
+            NewsGridMenuItem.Header = "뉴스 그리드 보기";
             return;
         }
 
-        if (_newsRefreshing) return;
-        _newsRefreshing = true;
-        try
+        if (_newsGridWindow is { IsLoaded: true })
         {
-            _newsPool = await _newsService.GetNewsAsync(_newsPool.Count + 20);
-            _newsShown = Math.Min(_newsShown + 5, _newsPool.Count);
-            RenderNewsList();
+            _newsGridWindow.Show();
+            _newsGridWindow.Activate();
+            NewsGridMenuItem.Header = "뉴스 그리드 끄기";
+            return;
         }
-        catch { /* 실패 시 기존 목록 유지 */ }
-        finally { _newsRefreshing = false; }
+
+        if (_newsSettings.GridTopics.Count == 0)
+        {
+            MessageBox.Show(this, "설정에서 뉴스 그리드 주제를 먼저 등록해 주세요.", "뉴스 그리드",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        _newsGridWindow = new NewsGridWindow(_newsSettings, this);
+        _newsGridWindow.Closed += (_, _) => { _newsGridWindow = null; NewsGridMenuItem.Header = "뉴스 그리드 보기"; };
+        _newsGridWindow.Show();
+        NewsGridMenuItem.Header = "뉴스 그리드 끄기";
     }
 
-    private async void NewsRefresh_Click(object sender, RoutedEventArgs e) => await RefreshNewsAsync();
-
-    private void RenderNewsList()
+    private void UpdateNewsToggleText()
     {
-        var now = DateTimeOffset.Now;
-        NewsList.ItemsSource = _newsPool.Take(_newsShown)
-            .Select(n => new NewsItemView(n.Title, $"{n.Source} · {FormatNewsAge(n.PublishedAt, now)}", n.Link))
-            .ToList();
-
-        // 새로고침을 눌러도 상위 헤드라인이 그대로일 때가 많아, 목록이 안 바뀐 걸 "새로고침이
-        // 안 된다"고 오해하기 쉽다. 마지막으로 조회에 성공한 시각을 남겨 눈으로 확인할 수 있게 한다.
-        NewsStatusText.Text = _newsPool.Count == 0
-            ? "뉴스가 없습니다"
-            : $"마지막 새로고침 {now:HH:mm:ss}";
-    }
-
-    private static string FormatNewsAge(DateTimeOffset? publishedAt, DateTimeOffset now)
-    {
-        if (publishedAt is not DateTimeOffset t) return "";
-        var span = now - t;
-        if (span.TotalMinutes < 1) return "방금";
-        if (span.TotalHours < 1) return $"{(int)span.TotalMinutes}분 전";
-        if (span.TotalDays < 1) return $"{(int)span.TotalHours}시간 전";
-        return $"{(int)span.TotalDays}일 전";
+        NewsToggleText.Text = $"📰 {_newsSettings.Topic} 뉴스  {(_newsExpanded ? "▾" : "▸")}";
     }
 
     private void NewsItem_Click(object sender, MouseButtonEventArgs e)
     {
-        if (sender is not FrameworkElement { DataContext: NewsItemView item } || string.IsNullOrWhiteSpace(item.Link))
-            return;
-
-        try
-        {
-            Process.Start(new ProcessStartInfo(item.Link) { UseShellExecute = true });
-        }
-        catch { /* 브라우저 실행 실패는 무시 */ }
+        if (sender is FrameworkElement { Tag: string url } && !string.IsNullOrWhiteSpace(url))
+            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
     }
 
     private void PomodoroTick()
@@ -393,7 +471,7 @@ public partial class MainWindow : Window
 
     private void PomodoroSettings_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new SettingsWindow(_pomodoroSettings, _weatherSettings, _newsSettings) { Owner = this };
+        var dialog = new SettingsWindow(_pomodoroSettings, _weatherSettings, _widgetSettings, _newsSettings) { Owner = this };
         if (dialog.ShowDialog() != true) return;
 
         _pomodoroSettings = dialog.Result;
@@ -405,9 +483,17 @@ public partial class MainWindow : Window
 
         _newsSettings = dialog.NewsResult;
         _newsSettings.Save();
-        // 검색어/자격 증명이 바뀌었을 수 있으니 목록을 비우고 펼쳐져 있으면 다시 조회한다.
-        _newsPool = new List<NewsItem>();
-        if (_newsExpanded) _ = RefreshNewsAsync();
+        ApplyNewsSettings();
+        _ = RefreshNewsAsync();
+
+        var usageWasOff = !_widgetSettings.ShowUsage;
+        _widgetSettings = dialog.WidgetResult;
+        _widgetSettings.Save();
+        ApplyWidgetSettings();
+
+        // 꺼져 있는 동안은 조회를 멈췄으므로, 다시 켜지면 즉시 한 번 갱신한다.
+        if (usageWasOff && _widgetSettings.ShowUsage)
+            _ = RefreshUsageAsync();
 
         // 진행 중이 아니면 현재 표시를 새 설정으로 바로 갱신
         if (!_pomodoroRunning)
@@ -491,7 +577,7 @@ public partial class MainWindow : Window
     {
         await RefreshUsageAsync();
         await RefreshWeatherAsync();
-        if (_newsExpanded) await RefreshNewsAsync();
+        await RefreshNewsAsync();
     }
 
     private void Exit_Click(object sender, RoutedEventArgs e) => Close();

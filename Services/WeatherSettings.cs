@@ -12,6 +12,11 @@ public class WeatherSettings
 {
     public string? ManualCity { get; set; }
 
+    // 검색 결과에서 지역을 선택했을 때만 채워진다. 있으면 지오코딩을 건너뛰고
+    // 바로 이 좌표를 쓴다 — Open-Meteo 지오코딩이 한글 지명을 거의 못 찾기 때문.
+    public double? ManualLatitude { get; set; }
+    public double? ManualLongitude { get; set; }
+
     private static string FilePath
     {
         get

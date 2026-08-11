@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.Windows;
@@ -262,14 +261,14 @@ public partial class MainWindow : Window
         }
         else
         {
-            TokenText.Text = $"🔥 {usage.PercentUsed:0.#} % 사용됨";
+            TokenText.Text = $"🔥 {usage.PercentUsed:0.#}  % 사용됨";
             WeeklyText.Text = usage.WeeklyPercentUsed is double weekly
-                ? $"📊 {weekly:0.#} % 사용됨"
+                ? $"📊 {weekly:0.#}  % 사용됨"
                 : "📊 -";
             if (_weeklyResetAtLocal is null) WeeklyResetText.Text = "⏳ -";
 
             FableText.Text = usage.FablePercentUsed is double fable
-                ? $"✨ {fable:0.#} % 사용됨"
+                ? $"✨ {fable:0.#}  % 사용됨"
                 : "✨ -";
             if (_fableResetAtLocal is null) FableResetText.Text = "⏳ -";
         }
@@ -280,11 +279,11 @@ public partial class MainWindow : Window
     // 간결 모드에서 세션/주간/Fable 사용률을 한 줄로 합친다 (켜진 항목만).
     private string BuildCompactPercentLine(ClaudeUsage usage)
     {
-        var segments = new List<string> { $"{usage.PercentUsed:0.#} %" };
+        var segments = new List<string> { $"{usage.PercentUsed:0.#}  %" };
         if (_widgetSettings.ShowWeekly)
-            segments.Add(usage.WeeklyPercentUsed is double weekly ? $"{weekly:0.#} %" : "-");
+            segments.Add(usage.WeeklyPercentUsed is double weekly ? $"{weekly:0.#}  %" : "-");
         if (_widgetSettings.ShowFable)
-            segments.Add(usage.FablePercentUsed is double fable ? $"{fable:0.#} %" : "-");
+            segments.Add(usage.FablePercentUsed is double fable ? $"{fable:0.#}  %" : "-");
         return string.Join("   /   ", segments);
     }
 
@@ -327,7 +326,13 @@ public partial class MainWindow : Window
         if (string.IsNullOrWhiteSpace(_newsSettings.Topic)) return;
         try
         {
-            NewsList.ItemsSource = await _newsService.GetNewsAsync();
+            var items = await _newsService.GetNewsAsync();
+            NewsList.ItemsSource = items;
+
+            // 상위 헤드라인은 몇 분 안에는 잘 안 바뀌는 경우가 많아, 새로고침을 눌러도 목록이
+            // 그대로면 "새로고침이 안 된다"고 오해하기 쉽다. 조회 성공 시각을 남겨 조회 자체는
+            // 됐다는 걸 눈으로 확인할 수 있게 한다.
+            NewsStatusText.Text = items.Count == 0 ? "뉴스가 없습니다" : $"마지막 새로고침 {DateTime.Now:HH:mm:ss}";
         }
         catch
         {

@@ -1,6 +1,9 @@
 # DeskWidget — 데스크탑 위젯 (WPF)
 
-시계·날씨·Claude 사용량을 띄우는 데스크탑 위젯. 뽀모도로 타이머와 할일/한일 노트 패널 포함.
+시계·날씨·Claude 사용량(세션/주간/Fable)을 띄우는 데스크탑 위젯. 뽀모도로 타이머,
+할일/한일 노트 패널, 뉴스 패널(+전체화면 뉴스 그리드)을 포함한다. 여러 대의 PC에서
+같은 저장소를 쓰며 각자 로컬로 빌드/실행한다 — 화면 표시 옵션은 기기별로
+`WidgetSettings`에 따로 저장되니, 다른 기기와 설정이 다르게 보여도 정상이다.
 
 ## 빌드 / 실행
 
@@ -8,26 +11,81 @@
 dotnet build DeskWidget.csproj    # net10.0-windows
 ```
 
+로컬에서 상주시키려면 `scripts/deploy_and_autostart.ps1`로 self-contained exe를
+빌드해 시작 프로그램에 등록한다 (아래 "주의" 참고 — 재빌드해도 이미 떠 있는
+프로세스는 안 바뀐다).
+
 ## 구조
 
-- `MainWindow.xaml(.cs)` — 위젯 본체 (아날로그 시계 표시 옵션, 노트 패널)
-- `SettingsWindow.xaml(.cs)` — 설정 (뽀모도로 시간 등)
-- `Services/ClaudeUsageApiService.cs` — 사용량 조회
+- `MainWindow.xaml(.cs)` — 위젯 본체 (아날로그 시계 표시 옵션, 노트 패널, 뉴스 패널)
+- `NewsGridWindow.xaml(.cs)` — 뉴스 그리드: 여러 주제를 모니터 전체에 열 단위로 깔아
+  보여주는 전체화면 창. 트레이 우클릭 메뉴 "뉴스 그리드 보기"에서 연다.
+- `SettingsWindow.xaml(.cs)` — 설정 (뽀모도로 시간, 날씨 위치 검색, 뉴스 주제/그리드
+  주제/네이버 API 키, 화면 표시 옵션 등)
+- `Services/ClaudeUsageApiService.cs` — 사용량 조회 (세션/주간/Fable)
 - `Services/UsageCache.cs` — 마지막 성공 값 저장
-- `Services/WeatherService.cs` · `DailyNotes.cs` · `PomodoroSettings.cs`
+- `Services/WeatherService.cs` · `LocationSearchService.cs` — 날씨 조회 · 위치 검색(설정 창)
+- `Services/NewsService.cs` · `NewsSettings.cs` — 뉴스 조회/설정 (아래 "뉴스 표시" 참고)
+- `Services/WidgetSettings.cs` — 화면 표시 옵션 (패널 표시 여부, 간결 모드 등)
+- `Services/DailyNotes.cs` · `PomodoroSettings.cs`
 
 ## 사용량 표시
 
 Anthropic OAuth usage API(`/api/oauth/usage`)를 `~/.claude/.credentials.json`의
-액세스 토큰으로 직접 조회한다. 응답에서 쓰는 필드는 둘이다.
+액세스 토큰으로 직접 조회한다. 응답에서 쓰는 필드는 셋이다.
 
 | 필드 | 표시 |
 |---|---|
 | `five_hour.utilization` | 현재 세션 |
 | `seven_day.utilization` | 주간 전체 |
+| `limits[].scope.model.display_name == "Fable"`인 항목의 `percent` | Fable 주간 |
 
-`seven_day`는 계정에 따라 **null이거나 아예 없을 수 있어** 방어적으로 읽는다.
-(`seven_day_opus` 등 나머지 필드도 대부분 null이다.)
+`seven_day`와 Fable 항목 모두 계정/시점에 따라 **null이거나 아예 없을 수 있어**
+방어적으로 읽는다. (`seven_day_opus` 등 나머지 필드도 대부분 null이다.)
+
+퍼센트 표시는 숫자와 `%` 사이에 공백 두 칸을 둔다 (`20  %`, `0  %`). 붙여 쓰면(`20%`)
+숫자 여러 개가 세로로 나열될 때 자릿수가 들쭉날쭉해 보여 가독성이 떨어진다. 공백
+한 칸으로는 (특히 위젯이 항상 떠 있는 작은 폰트 크기에서) 눈에 띄는 차이가 안 나서
+두 칸으로 늘렸다 (2026-08-10).
+
+설정 창의 "사용량 간결히 표시"를 켜면 세션/주간/Fable을 한 줄로
+`38  %   /   16  %   /   3  %` 처럼 합쳐 보여준다 (켜져 있는 항목만). 세션/주간/Fable
+표시 여부와 뽀모도로 패널·날씨 온도/지역명 표시 여부도 설정 창에서 각각 끄고 켤 수
+있다 — 끄면 해당 패널이 접히고, 사용량 표시를 끈 동안은 조회 자체를 멈춘다(불필요한
+API 호출 방지). 다시 켜면 즉시 한 번 갱신한다.
+
+## 뉴스 표시
+
+뉴스는 검색 주제(topic) 하나로 동작한다. **설정에서 주제를 비워두면 뉴스 패널
+자체를 표시하지 않는다** — 기본 주제로 대신 채우지 않는다. 조회는 구글 뉴스
+RSS(`news.google.com/rss/search`, 키 불필요)와 네이버 뉴스 검색 API
+(`openapi.naver.com/v1/search/news.json`, 설정 창에서 입력하는 Client ID/Secret
+필요)를 함께 써서 최신순으로 합친다. 네이버 키가 없으면 구글 결과만 쓴다 — 둘 중
+하나가 실패해도 나머지는 그대로 표시한다.
+
+- 뉴스 패널 옆 🔄 아이콘 또는 트레이 메뉴로 즉시 새로고침할 수 있고, 30분 주기로도
+  자동 새로고침한다.
+- 구글 상위 헤드라인은 몇 분 안에는 잘 안 바뀌는 경우가 많아, 새로고침을 눌러도 목록이
+  그대로면 "새로고침이 안 된다"고 오해하기 쉽다. 그래서 새로고침 성공 시각을
+  `마지막 새로고침 HH:mm:ss`로 남겨 조회 자체는 됐다는 걸 눈으로 확인할 수 있게 했다.
+- 항목 클릭 시 기본 브라우저로 링크를 연다.
+
+### 뉴스 그리드 (전체화면)
+
+설정의 "뉴스 그리드 주제"(쉼표 구분, 최대 10개)를 등록하면 트레이 메뉴 "뉴스 그리드
+보기"로 모니터 전체를 채우는 다열 창을 띄울 수 있다. 열 폭/행 높이는
+`GridSplitter`로 드래그해 조절 가능하며, 창을 닫아도(X/Esc) 실제로 없애지 않고
+숨기기만 해서 — 다시 열었을 때 조절해 둔 비율이 그대로 유지된다. 숨겨진 동안은
+타이머(시계 틱, 30분 새로고침)도 멈춰서 불필요한 조회를 하지 않는다.
+
+## 날씨 위치
+
+설정 창에서 지역명을 입력하고 "검색" 버튼을 누르면 Nominatim(OpenStreetMap)으로
+후보를 찾아 목록으로 보여준다 — Open-Meteo 지오코딩은 한글 지명을 거의 인식하지
+못해서(`WeatherService.GeocodeAsync`, 예: "병점" 검색 시 빈 결과) 별도 서비스
+(`LocationSearchService`)를 둔 것이다. 검색 결과에서 고르면 좌표가 함께 저장되어
+다음부터는 지오코딩 없이 그 좌표를 바로 쓴다. 좌표 없이 지역명만 저장된 예전 설정은
+Open-Meteo 지오코딩을 최선 시도하고, 안 되면 IP 기반 자동 위치로 폴백한다.
 
 ## ⚠️ 조회 실패 시 동작 — 의도된 것이니 바꾸지 말 것
 
@@ -46,3 +104,7 @@ Anthropic OAuth usage API(`/api/oauth/usage`)를 `~/.claude/.credentials.json`�
 - **Claude 사용량 API는 간헐적으로 실패한다.** 이미 최대 3회 재시도가 들어가 있으니
   (transient failure retry) 이 로직을 지우지 말 것.
 - 위젯 특성상 항상 떠 있다. 폴링 주기를 줄이면 API 부하/쿼터에 바로 영향이 간다.
+- **위젯은 시작 프로그램에 등록된 상주 프로세스로 계속 떠 있다.** 코드를 바꾸고
+  재빌드해도, 이미 실행 중이던 이전 프로세스는 그대로 예전 동작을 보여준다 —
+  변경을 확인하려면 기존 `DeskWidget.exe`를 완전히 종료한 뒤 새로 빌드한 걸로
+  다시 띄워야 한다.

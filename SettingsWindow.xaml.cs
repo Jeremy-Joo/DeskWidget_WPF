@@ -38,6 +38,8 @@ public partial class SettingsWindow : Window
         };
         NewsTopicBox.Text = currentNews.Topic ?? "";
         NewsGridTopicsBox.Text = string.Join(", ", currentNews.GridTopics);
+        NaverClientIdBox.Text = currentNews.NaverClientId ?? "";
+        NaverClientSecretBox.Text = currentNews.NaverClientSecret ?? "";
         ShowPomodoroBox.IsChecked = currentWidget.ShowPomodoro;
         ShowTemperatureBox.IsChecked = currentWidget.ShowWeatherTemperature;
         ShowLocationBox.IsChecked = currentWidget.ShowWeatherLocation;
@@ -67,6 +69,8 @@ public partial class SettingsWindow : Window
             GridTopics = NewsGridTopicsBox.Text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                 .Take(10)
                 .ToList(),
+            NaverClientId = string.IsNullOrWhiteSpace(NaverClientIdBox.Text) ? null : NaverClientIdBox.Text.Trim(),
+            NaverClientSecret = string.IsNullOrWhiteSpace(NaverClientSecretBox.Text) ? null : NaverClientSecretBox.Text.Trim(),
         };
         WidgetResult = new WidgetSettings
         {

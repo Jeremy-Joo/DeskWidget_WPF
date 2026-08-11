@@ -168,6 +168,9 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
+
+                    <TextBlock x:Name="NewsStatusText" Text="" FontSize="11" Foreground="#FFAAAACC"
+                               HorizontalAlignment="Center" Margin="0,0,0,4"/>
                 </StackPanel>
             </StackPanel>
 

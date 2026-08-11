@@ -10,6 +10,9 @@ public class NewsSettings
 {
     public string? Topic { get; set; }
 
+    // 뉴스 그리드 모드(전체화면)에서 열별로 보여줄 주제 목록. 최대 10개.
+    public List<string> GridTopics { get; set; } = [];
+
     private static string FilePath
     {
         get

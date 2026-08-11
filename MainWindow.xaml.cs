@@ -20,6 +20,7 @@ public partial class MainWindow : Window
     private readonly NewsService _newsService = new();
     private NewsSettings _newsSettings = NewsSettings.Load();
     private bool _newsExpanded;
+    private NewsGridWindow? _newsGridWindow;
 
     private DateTime? _resetAtLocal;         // 시계 틱에서 리셋 카운트다운 갱신용
     private DateTime? _weeklyResetAtLocal;
@@ -261,14 +262,14 @@ public partial class MainWindow : Window
         }
         else
         {
-            TokenText.Text = $"🔥 {usage.PercentUsed:0.#}% 사용됨";
+            TokenText.Text = $"🔥 {usage.PercentUsed:0.#} % 사용됨";
             WeeklyText.Text = usage.WeeklyPercentUsed is double weekly
-                ? $"📊 {weekly:0.#}% 사용됨"
+                ? $"📊 {weekly:0.#} % 사용됨"
                 : "📊 -";
             if (_weeklyResetAtLocal is null) WeeklyResetText.Text = "⏳ -";
 
             FableText.Text = usage.FablePercentUsed is double fable
-                ? $"✨ {fable:0.#}% 사용됨"
+                ? $"✨ {fable:0.#} % 사용됨"
                 : "✨ -";
             if (_fableResetAtLocal is null) FableResetText.Text = "⏳ -";
         }
@@ -279,12 +280,12 @@ public partial class MainWindow : Window
     // 간결 모드에서 세션/주간/Fable 사용률을 한 줄로 합친다 (켜진 항목만).
     private string BuildCompactPercentLine(ClaudeUsage usage)
     {
-        var segments = new List<string> { $"{usage.PercentUsed:0.#}%" };
+        var segments = new List<string> { $"{usage.PercentUsed:0.#} %" };
         if (_widgetSettings.ShowWeekly)
-            segments.Add(usage.WeeklyPercentUsed is double weekly ? $"{weekly:0.#}%" : "-");
+            segments.Add(usage.WeeklyPercentUsed is double weekly ? $"{weekly:0.#} %" : "-");
         if (_widgetSettings.ShowFable)
-            segments.Add(usage.FablePercentUsed is double fable ? $"{fable:0.#}%" : "-");
-        return "🔥 " + string.Join("/", segments);
+            segments.Add(usage.FablePercentUsed is double fable ? $"{fable:0.#} %" : "-");
+        return string.Join("   /   ", segments);
     }
 
     private static void SetBar(Grid track, Border bar, double? percent)
@@ -340,6 +341,49 @@ public partial class MainWindow : Window
         NewsPanel.Visibility = _newsExpanded ? Visibility.Visible : Visibility.Collapsed;
         UpdateNewsToggleText();
         e.Handled = true;
+    }
+
+    private async void NewsRefresh_Click(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        await RefreshNewsAsync();
+    }
+
+    // X 버튼/Esc로 그리드를 닫았을 수도 있으니 메뉴를 열 때마다 실제 상태로 라벨을 맞춘다.
+    private void ContextMenu_Opened(object sender, RoutedEventArgs e)
+    {
+        NewsGridMenuItem.Header = _newsGridWindow is { IsVisible: true } ? "뉴스 그리드 끄기" : "뉴스 그리드 보기";
+    }
+
+    // 메뉴를 다시 클릭하면 켜져 있던 그리드는 끄고, 꺼져 있으면 켠다 (켤 때 칸 비율은 유지됨).
+    private void NewsGrid_Click(object sender, RoutedEventArgs e)
+    {
+        if (_newsGridWindow is { IsVisible: true })
+        {
+            _newsGridWindow.Hide();
+            NewsGridMenuItem.Header = "뉴스 그리드 보기";
+            return;
+        }
+
+        if (_newsGridWindow is { IsLoaded: true })
+        {
+            _newsGridWindow.Show();
+            _newsGridWindow.Activate();
+            NewsGridMenuItem.Header = "뉴스 그리드 끄기";
+            return;
+        }
+
+        if (_newsSettings.GridTopics.Count == 0)
+        {
+            MessageBox.Show(this, "설정에서 뉴스 그리드 주제를 먼저 등록해 주세요.", "뉴스 그리드",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        _newsGridWindow = new NewsGridWindow(_newsSettings, this);
+        _newsGridWindow.Closed += (_, _) => { _newsGridWindow = null; NewsGridMenuItem.Header = "뉴스 그리드 보기"; };
+        _newsGridWindow.Show();
+        NewsGridMenuItem.Header = "뉴스 그리드 끄기";
     }
 
     private void UpdateNewsToggleText()

@@ -41,11 +41,19 @@ public class WeatherService
 
     private static async Task<(double Lat, double Lon, string City)> ResolveLocationAsync()
     {
-        var manualCity = WeatherSettings.Load().ManualCity;
+        var weatherSettings = WeatherSettings.Load();
+        var manualCity = weatherSettings.ManualCity;
+
+        // 설정 창의 위치 검색에서 직접 고른 좌표가 있으면 그대로 쓴다 (가장 정확함).
+        if (weatherSettings is { ManualLatitude: { } manualLat, ManualLongitude: { } manualLon } && !string.IsNullOrWhiteSpace(manualCity))
+            return (manualLat, manualLon, manualCity);
+
         if (!string.IsNullOrWhiteSpace(manualCity))
         {
             try
             {
+                // 좌표 없이 지역명만 저장된 예전 설정 — Open-Meteo 지오코딩은 한글 지명을
+                // 거의 못 찾으니 어디까지나 최선 시도이고, 안 되면 IP 기반으로 폴백한다.
                 if (await GeocodeAsync(manualCity) is { } geocoded)
                     return geocoded;
             }
